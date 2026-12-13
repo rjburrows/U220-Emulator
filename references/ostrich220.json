@@ -1,0 +1,15 @@
+{
+  "imports": [
+    {
+      "path": "third_party/ostrich220/roland_u220_ic25.h",
+      "url": "https://github.com/Helge666/mame/blob/u220/src/mame/roland/roland_u220_ic25.h",
+      "git_blob": "d22fcd2fa19254c0f333945afa75f07ebe699b82",
+      "sha256": "3d07cb113df4130602b5efdd02550cea163d8df6ed1387bb6a4df782bea09377",
+      "license": "BSD-3-Clause",
+      "copyright": "Helge Thorsten Kautz"
+    }
+  ],
+  "machine_map_reference": "https://github.com/Helge666/ostrich220/blob/main/plugin/core/u220_core.cpp",
+  "machine_map_git_blob": "2222fc708b700f1f102d585011286e70240ce8bf",
+  "note": "Only the IC25 header is imported; core source consulted for wiring, not compiled."
+}

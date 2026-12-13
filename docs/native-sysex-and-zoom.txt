@@ -1,0 +1,100 @@
+Native SysEx and editor zoom
+
+The common processor/editor implements these paths in AU, VST3 and Standalone.
+Config > Zoom offers 75% through 250% in 25% steps. It scales the panel and its
+controls independently of the host's DPI scaling. The setting stays with the
+processor instance when its editor is closed and reopened.
+
+Config, SysEx and Tools open a shared tabbed settings panel modeled on the
+U-110 editor. Config lists recognized firmware revisions in the selected ROM
+folder. Choosing a folder loads the configured revision if present, otherwise
+the highest available revision. Select a listed revision to switch firmware.
+Warm boot
+restarts the active firmware with the current sound RAM and master trim.
+Cold boot runs the U-220 blank-memory initialization. Tools shows the engine,
+audio routes, SysEx counters and a copyable diagnostic report.
+
+The SysEx tab lets you select independent direct MIDI input and output
+endpoints, including virtual endpoints already provided by the operating
+system. Ports start at None. Port selections are instance-local and are not
+part of project state. Ordinary notes and CCs use the host's instrument MIDI
+path, or the standalone app's performance MIDI input. If a DAW forwards
+complete SysEx events to its software instrument, the U-220 accepts them
+through the plug-in's host MIDI input. That path, the selected direct MIDI
+port, and Load .syx all feed the running firmware's MIDI UART. Use one input
+path per transfer. Use the U-220's setup and DATA / Bulk menus for firmware
+device settings and dump operations.
+
+TX data comes from the original firmware. Complete frames are captured even
+when no direct MIDI output is selected. The tab can export or clear the
+capture, refresh MIDI endpoints and show transfer counts. Load .syx checks
+the entire file for complete frames before replay. The running firmware then
+processes the messages in order using its current SysEx receive and device-ID
+settings. It can accept a complete factory bank. Cold boot does not replay
+the file.
+The 128 KiB file/capture limits and 266-byte
+frame limit bound the transfer. On macOS, direct input assembles SysEx7 from
+CoreMIDI packets in a fixed buffer and stops input on an invalid or oversized
+frame. Safe input pacing adds a 120 ms processing
+gap after Roland DT1 frames. Reset input discards queued frames after an
+overflow or error. An in-flight UART frame can finish.
+A host MIDI event burst or a full UART queue triggers note recovery. The
+processor lets queued messages finish, releases sustain and notes on all MIDI
+channels, then accepts new events. Tools counts these recoveries separately
+from an emulation fault.
+
+On macOS the output menu lists CoreMIDI destinations and active groups.
+Submitted counts frames accepted by CoreMIDI. The receiving device can still
+reject a message, for example if its device ID differs. After a submission
+failure, reselect the output and send the complete dump again. A driver
+exception can close both ports and cancel file replay. Check the capture
+warning before saving a partial dump.
+
+Logic Pro AU playback through IAC
+
+Logic can display SysEx events in a Software Instrument region even when
+playback does not deliver those events to the AU. The D-20 project reproduced
+this and verified playback over IAC. For U-220 SysEx regions in Logic, use an
+External MIDI track and an IAC bus to reach the AU's direct SysEx input.
+
+1. In Audio MIDI Setup, choose Window > Show MIDI Studio. Open IAC Driver,
+   enable Device is online, and create or choose a dedicated bus, for example
+   U-220 SysEx. See Apple’s IAC setup guide.
+   https://support.apple.com/en-mt/guide/audio-midi-setup/ams1013/mac
+2. In Logic, place the SysEx events on an External MIDI track. Set the track's
+   MIDI Output (MIDI Destination when creating it) to that IAC bus. Set MIDI
+   Input to Off on this playback-only track to prevent feedback. See Apple’s
+   track setup guide.
+   https://support.apple.com/guide/logicpro/create-tracks-lgcpff5da064/mac
+3. Open the U-220 AU on its Software Instrument track. In the plug-in's
+   SysEx tab, set SysEx MIDI In to the same IAC bus. Click Refresh ports if
+   the bus is missing. Leave Safe incoming SysEx pacing (120 ms) enabled
+   and SysEx MIDI Out at None for a one-way dump. Select the bus again
+   after reopening the project. Logic's track MIDI Input selector controls
+   the host path, while the AU's SysEx MIDI In opens the direct port.
+4. Keep notes and CCs on the Software Instrument track, on the appropriate
+   U-220 part channels. If a MIDI file mixes a dump with performance data,
+   move only the SysEx events to the External MIDI track. Preserve their
+   order and allow time for the transfer to finish before the first notes.
+5. Enable SysEx receive on the U-220 and match the dump's device ID. Start
+   playback before the first SysEx event. In Tools, check that the SysEx
+   packets received count advances, then confirm the expected patch or
+   settings on the U-220. The count confirms receipt by the emulator, while
+   the patch or settings confirm acceptance by the firmware.
+
+For an existing .syx file, choose SysEx > Load .syx in the emulator. That
+feeds the firmware directly and requires no IAC bus. The U-220's direct
+input has software test coverage. A live Logic-to-U-220 IAC transfer
+remains to be verified.
+
+Based on the frozen D20 0.1.36 editor reference for zoom ranges and SysEx
+controls, and the frozen U110 native routing implementation for the bounded
+queues, MIDI backend and generation invalidation. A separate generated CPU
+derivative uses 3,840 clocks for the observed MIDI transmit mode and baud
+setting. The pinned CPU source and firmware images are unchanged.
+
+Software routing tests exercise host and direct input, exact output, capture
+with no selected output, and generation invalidation. The three ROM revisions
+produce a native DT1 reply to a setup RQ1 and all emit 247 checksum-valid
+frames (33,398 bytes) from DATA / Bulk / All. Actual OS virtual and physical
+MIDI port round trips remain open.

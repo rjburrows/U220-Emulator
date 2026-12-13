@@ -1,0 +1,59 @@
+U-220 factory SysEx and initial performance validation
+
+Current workflow
+
+Use SysEx > Load .syx to replay complete frames into the running firmware.
+Device ID, checksums and receive settings apply at the instrument. The
+separate private factory test validates the specific DT1 coverage and
+checksums of a single bank before replaying it. It rejects duplicate
+addresses. Some captures contain two adjacent copies of every frame. For
+a test fixture only, verify each pair is identical, retain one copy per
+pair in a separate file and check the digest below. Leave the original
+capture untouched. The live loader replays the file as supplied.
+
+Historical validation
+
+33,398 bytes; 247 valid DT1 frames; SHA-256
+00d49728e4937760140a4da882d9c919266c38a335d35af41ad152413c5daba0
+
+All three firmware revisions (1.00, 1.01 and 1.02) accepted the factory bank and
+booted the resulting SRAM. Channel-16 Program Change recalled the first four
+factory patches with nonzero channel-1 C4 audio on all three revisions. All
+64 patches passed the same recall/audio check on 1.02. A checksum-corrupted
+capture was rejected by the worker, preserving the previous SRAM and trim.
+
+Firmware 1.02, factory P-01: channel-1 C4 peak was 0.107 at velocity 30 and
+1.094 at velocity 110 (unscaled floating-point mix). CC64 held two active
+voices after note-off, and pedal release returned the count to zero.
+40 overlapping channel-1 notes occupied 30 voices, and their note-offs
+returned the count to zero. This is a single-patch allocation check.
+In factory P-02, notes on MIDI channels 1 through 6 produced finite audio
+and started voices. Channel 11 was silent in that patch. Channel-10 rhythm
+notes 35, 36, 38, 42, 46 and 49 produced audio in seven sampled factory patches.
+At C4, pitch bend changed the measured waveform period from about 183 to 163
+samples at 48 kHz. CC123 released two active voices. The unscaled rhythm peak
+can exceed full scale; output level calibration remains open.
+
+All 128 internal tones on firmware 1.02 produced finite nonzero audio after
+selecting each tone through the panel, writing T-001, and recalling P-01. The
+sweep probed C4 and used C3/C5 as fallback notes. This checks tone selection
+and signal generation at sampled notes, with no hardware fidelity comparison.
+
+On firmware 1.02, P-02 Part 1 was assigned to Dir1 and Dir2 in turn, written,
+then recalled. The note produced signal only on its assigned stereo pair.
+With the Direct buses disabled, the same signal appeared in Mix. Both Direct
+pairs default to disabled. Master trim applies to Mix; enabled Direct outputs
+use the fixed-level signal. Host multi-output acceptance and hardware
+calibration are still pending.
+
+The 768-byte IC25 program image at firmware offset 0x1A000 is identical in
+all three revisions. Version 0.0.7 executes the corresponding 88emu RCC
+signal path, including delay RAM and firmware coefficient writes. The six
+serializer outputs are mapped with service Sound Test (2). Hardware comparison
+of effects and the analog stage remains open.
+
+No CoreMIDI sources or destinations were present in the validation session.
+Still open: interactive host acceptance, wider key/velocity and controller
+coverage, physical MIDI, effects and physical output calibration.
+Two PCM slots have since been implemented. See ../README.txt for
+current card handling and development-plan.txt for remaining host checks.

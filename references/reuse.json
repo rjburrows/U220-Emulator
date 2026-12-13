@@ -1,0 +1,86 @@
+{
+  "source": "roland-u110-emulator",
+  "version": "0.0.26 working-tree snapshot",
+  "compiled_reuse": "ROM validation, SHA256, MCS96 CPU with ADC/multiply/dispatch derivatives",
+  "ui_reference": "D20-style U110 drawn rack, dimensions, colors, LCD cell metrics",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
+    },
+    {
+      "path": "src/hash.h",
+      "sha256": "5d13dbe4b4f05114899b5d7631902c1410aa4ee971cee36c7b3714a640070a27"
+    },
+    {
+      "path": "src/hash.cpp",
+      "sha256": "add6634977bb6a9007b623fda308a3a06a22d7bd7b7fb4eb09d66bd056781bf0"
+    },
+    {
+      "path": "src/roms.h",
+      "sha256": "61143b100b8d82b4b48beafb1d8bfac84b2c0a54dec0303bcea82bfaa80a7c65"
+    },
+    {
+      "path": "src/roms.cpp",
+      "sha256": "0369a68e5f9fa870ce214f65d51cbd77c4352d3f05bb8011a9466e0888d53bf6"
+    },
+    {
+      "path": "src/cpu_opcodes.h",
+      "sha256": "a1c9ca90d80f4a9f11ee671d06af1b745c087b74a6ca1321dbf783142a05af18"
+    },
+    {
+      "path": "third_party/mcs96/MAME-BSD-3-Clause.txt",
+      "sha256": "0f63293ae034b9ec3d02207d91bfc483462488ca95d851072d772085d62c6d8d"
+    },
+    {
+      "path": "third_party/mcs96/mcs96_cpu.cpp",
+      "sha256": "ff2c0a030f9432fe5218fa5b1995bd3d31afc7e5fd134d77edc93d35523a4929"
+    },
+    {
+      "path": "third_party/mcs96/mcs96ops.hxx",
+      "sha256": "0bae3a0ed76a7bcdfab4c6578a9471737cadb7f99870d0336e68ca74f43dac2f"
+    },
+    {
+      "path": "third_party/mcs96/mcs96_exec.hxx",
+      "sha256": "a77433cc371f896ac21ee128c44a9b35b0ee7c34e1b3a374b3732e6b115ca0d7"
+    },
+    {
+      "path": "third_party/mcs96/mcs96_cpu.h",
+      "sha256": "8faa783be215fb7e3d05359fc8995e8ed544c72a6ee44404a8a54e9fbb592dc8"
+    },
+    {
+      "path": "third_party/mcs96/mcs96ops_decls.hxx",
+      "sha256": "1eb11d209088f060bbfeb3bbc97759173198d937155434d487ef445355ff39ba"
+    },
+    {
+      "path": "third_party/mcs96/NOTICE.md",
+      "sha256": "9324b6cc36093ddf2e7b16f1acaf3ad711748050c53dcba11f75076373c718cb"
+    },
+    {
+      "path": "cmake/Mcs96AdcTiming.cmake",
+      "sha256": "0b779df48fccd0bf8bf8cb1a7efeada6a81902434192f7515c4a99aca72d76f7"
+    },
+    {
+      "path": "cmake/Mcs96Multiply.cmake",
+      "sha256": "c572195fd4c2f98eb5b53d8564f2a50f70826c3543cea2a2ae4a5d5469397e0c"
+    },
+    {
+      "path": "cmake/Mcs96DispatchGuard.cmake",
+      "sha256": "09d0f39b53c3260f60721163dc920d630d0308d0beb88f561a2b8619474f8008"
+    },
+    {
+      "path": "references/FrontPanel.cpp",
+      "sha256": "088db778766e66525452dfae7d5f18bfb93eb788098cb1f3fce2032156482565"
+    },
+    {
+      "path": "references/FrontPanel.h",
+      "sha256": "e8e7bbc1bb71ad66b427f84b9b3dd6aa772367e4e7bf3824829bda851a42ee8b"
+    }
+  ],
+  "adapted_documentation": [
+    {
+      "path": "THIRD_PARTY.md",
+      "sha256": "648d4d2a1b60a2e9a472529b1b05789c3632ce05307fefdaa09e21d51a80dc88"
+    }
+  ]
+}

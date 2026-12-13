@@ -1,0 +1,15 @@
+# P8098 external byte bus: opt-in unaligned external words. Internal register
+# words and historical reset probes retain the existing aligned behavior.
+file(READ "${adc_generated}" source)
+string(REPLACE "adr &= 0xfffe;" "if (adr < 0x100 || !unalignedExternalWords) adr &= 0xfffe;" patched "${source}")
+if(patched STREQUAL source)
+ message(FATAL_ERROR "External word patch failed")
+endif()
+file(WRITE "${adc_generated}" "${patched}")
+file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mcs96/mcs96_cpu.h" header_sha)
+if(NOT header_sha STREQUAL "8faa783be215fb7e3d05359fc8995e8ed544c72a6ee44404a8a54e9fbb592dc8")
+ message(FATAL_ERROR "P8098 word patch requires the pinned original CPU header")
+endif()
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mcs96/mcs96_cpu.h" header)
+string(REPLACE "void reset();" "bool unalignedExternalWords = false;\n\tvoid reset();" patched_header "${header}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/mcs96_cpu.h" "${patched_header}")

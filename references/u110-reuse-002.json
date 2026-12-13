@@ -1,0 +1,28 @@
+{
+  "source": "roland-u110-emulator",
+  "files": [
+    {
+      "path": "plugin/NativeStateMailbox.h",
+      "sha256": "e7a3293c2536e650c362ef15346d6182ccb81ade79463bd2e2f3165a2ab81e09",
+      "adapted_as": "plugin/PanelMailbox.h"
+    }
+  ],
+  "concepts": [
+    "Worker-only construction and retired-engine destruction",
+    "Bounded 512-instruction-per-host-sample native rendering",
+    "80 ms minimum panel pulse for firmware debounce",
+    "Generation checks before publishing asynchronous loads",
+    "Five millisecond master-gain smoothing"
+  ],
+  "reviewed_docs": [
+    "docs/native-host-pilot.md",
+    "docs/panel-patches.md",
+    "docs/host-multi-output.md"
+  ],
+  "not_ported": [
+    "U110 SRAM layout and patch schema",
+    "U110 SysEx addresses",
+    "U110 output-mode table",
+    "Unfinished U110 special modulation voices"
+  ]
+}

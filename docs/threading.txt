@@ -1,0 +1,56 @@
+U-220 processor ownership and recovery (0.0.41)
+
+The processor has one emulated board per instance. Verified immutable decoded
+wave data can be shared. The following rules keep the audio callback bounded
+and preserve the board when a DAW pauses processing.
+
+Firmware ownership
+
+ProcessorAudio.cpp serializes processBlock, prepareToPlay, releaseResources
+and the idle loop with firmwareMutex. The host announces its arrival before
+locking. The idle worker only tries the lock and checks again after acquiring
+it. It advances a 10 ms quantum in slices of one quarter of a host block,
+clamped to 8–64 frames. A new callback can still wait for an in-flight slice.
+The timing harness measures this delay separately from total rendering time.
+
+Only the firmware owner consumes panel commands, changes the active engine,
+processes events and publishes LCD or sound snapshots. Never allocate, read
+files, call MIDI drivers, join workers or take a control lock in that path.
+A host restart must keep the same CPU, UART, effect feedback and note state.
+
+Boot and state
+
+ProcessorFirmware.cpp submits boot requests under the processor control mutex.
+The permitted nested order is processor control mutex then NativeSession mutex.
+Do not enter the processor control path while holding the session mutex.
+NativeSession prepares a separate engine on its worker, verifies its ticket,
+and publishes a fully prepared snapshot before offering the engine to audio.
+The firmware owner adopts the engine and gain together. The session worker
+reclaims retired engines and card media after the owner hands them back.
+
+ProcessorState.cpp retains the incoming state while the restore is unresolved.
+The original bytes must survive missing ROMs, failed boots, and saves that
+race startup. Explicit cold initialization must succeed before abandoning a
+pending restore. The idle worker checks the adopted generation against the
+current sound source outside firmwareMutex before freeing redundant storage.
+Saving can perform the same cleanup. Readers use the snapshot mailbox or the
+prepared snapshot and never inspect live mutable SRAM.
+
+MIDI, files and the editor
+
+NativeSysexPorts owns port selection, frame assembly, capture and file replay.
+The CoreMIDI input callback produces the direct incoming queue. The SysEx
+worker consumes it and produces the direct firmware queue. Host MIDI has a
+separate queue. Only the firmware owner consumes the firmware queues and
+produces the outgoing byte queue. Each ring has a single producer and consumer.
+Direct and replay queues are published once and remain alive until shutdown.
+A port change invalidates old epochs. A board replacement changes generation.
+Neither operation permits a stale packet to update a newer replay count.
+
+The SysEx control mutex protects selection and capture snapshots. Release it
+before driver operations. A failed submission stops output. A worker exception
+closes ports and cancels replay. Reselect ports and resend the complete dump.
+The file pool handles ROM inspection and capture export. The message thread
+polls futures without waiting. The editor owns its controls and only consumes
+published display state. The processor stops and joins the idle thread and
+finishes file work before destroying the sessions they use.

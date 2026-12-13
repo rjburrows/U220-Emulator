@@ -1,0 +1,4 @@
+IC25 mixer reference: copyright Helge Thorsten Kautz, BSD-3-Clause.
+Original file and exact blob/hash are pinned in references/ostrich220.json.
+The separate BSD text is retained here; source copyright headers remain intact.
+No complete effects DSP or analog hardware emulation is claimed.

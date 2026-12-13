@@ -1,0 +1,34 @@
+U-220 Emulator 0.0.41 local timing run, 12 December 2026
+
+Release, Apple Silicon, firmware 1.02, 48 kHz. The shell test runs instances
+sequentially. Each row includes 40 idle-to-host transitions and 1,000 playing
+blocks. Times are microseconds. Lock is the p99 per-instance mutex wait.
+Restart and playback are p99 durations for all instances together. At 40
+trials the restart statistic is the second slowest observation.
+
+Instances Frames    Budget     Lock   Restart  Playback
+        1     32   666.667   23.958   141.375   138.209
+        1     64   1333.33    20.75   350.416     87.25
+        1    128   2666.67   67.084   541.166   190.083
+        1    256   5333.33   90.625   1041.29   411.167
+        4     32   666.667   48.916    994.25   175.417
+        4     64   1333.33   28.042   986.125   361.167
+        4    128   2666.67   63.958   1657.04   2035.62
+        4    256   5333.33  107.625   3013.58   1215.83
+        8     32   666.667   20.667    970.75   381.834
+        8     64   1333.33     34.5   1771.04   652.417
+        8    128   2666.67   73.625   2363.62   1502.21
+        8    256   5333.33   97.333   3130.17   3581.92
+       16     32   666.667     20.5   1264.04   1130.46
+       16     64   1333.33   31.666   2854.21   3024.75
+       16    128   2666.67   98.833   6882.75   7238.12
+       16    256   5333.33   85.084   7961.67   7252.08
+
+This was a single run with other desktop activity. Outliers include a 235 ms
+lock wait at 16 instances and 128 frames. Repeat on a quiet machine and in
+Logic before making track-count claims. Eight instances exceeded the restart
+budget at 32 and 64 frames. At 128 and 256 frames the p99 times fit, though
+individual blocks still exceeded the deadline. All 16-instance restart and
+playback p99 times exceeded their respective budgets.
+
+Run with u220_shell_test --timing-matrix /path/to/roms.

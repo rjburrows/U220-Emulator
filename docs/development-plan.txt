@@ -1,0 +1,125 @@
+U-220 release-candidate checklist
+
+Every build
+- Build AU, VST3 and Standalone together. Run the public core and processor tests.
+- Run available ROM-backed checks for boot, audio, patch edits, retained state,
+  native SysEx, IC25 effects and both PCM slots. Keep ROMs and captures external.
+- Verify signed local bundles. Record the firmware, host and build used for each check.
+
+Host acceptance still to complete
+- Logic Pro AU and Bitwig VST3: import the factory bank, address six parts,
+  verify independent Direct pairs and Mix foldback, and reopen an edited patch
+  with a distinct trim. Use Logic for the AU and the VST3 test host as a regression
+  check alongside Bitwig. Retest panel input after the transport has stopped.
+- Standalone: relaunch with the last saved sound, relink moved ROMs, and repeat
+  factory import, audition, and capture/export.
+- All three: verify live SysEx over an OS virtual port and a physical port,
+  especially bulk transfers and recovery after a device disconnect.
+- Profile several Logic AU instances at small buffers with the editor open and
+  closed. Record overloads and compare callback timing in the processor harness.
+
+Hardware and distribution still to complete
+- Repeat the October 1989 service checks before a public release. Software
+  regressions cover the six internal PCM ROMs, panel, 30 voice positions, six
+  DAC outputs, initialization, bulk dump and MIDI loopback. Compare physical
+  MIDI, card diagnostics, LCD contrast, LED, battery voltage, and analog/IC25
+  output against hardware when available.
+- Validate additional platforms before declaring support. Create the public
+  installer only after the release checks and on request.
+
+Historical implementation notes
+
+The VST3 test host verified save/reopen, channel-16 patch changes and an
+independently enabled Direct 2 with a locally staged bundle. Logic reopened
+the 0.0.3 SysEx/zoom project at P-01 and trim 0.42. On 0.0.4 it offered
+Multi-Output (3xStereo), and aux inputs 3–4 and 5–6 survived a project reopen.
+Native RQ1 and bulk output passed with firmware 1.00, 1.01 and 1.02.
+
+The version 0.0.4 service checks passed the six internal ROMs, 12 switches,
+30 voice positions, six digital outputs, memory initialization and bulk dump
+on all three firmware revisions. Version 0.0.5 preserved UART wire spacing
+and passed a 10-second software loopback with the expected connected and
+disconnected LCD indicators. Version 0.0.6 modeled custom LCD glyphs and the
+firmware-driven MIDI lamp. Version 0.0.7 ran native IC25 processing, with
+wet/dry chorus and reverb captures and a verified reverb tail. The service
+output test isolated all six DAC channels on all three firmware revisions.
+
+Version 0.0.30 models the U-220's two PCM expansion slots. The key-matrix
+read uses active-low detect bits 6 and 7 and the PCM windows begin at 280000
+and 380000. Both use the built-in ROMs' address and data permutation.
+Software checks use the owned SN-U110-08 and -09 raw images. These libraries
+are also available from the U-220's built-in ROMs. Card selection in Edit /
+Timbre / Tone uses their separate media numbers.
+
+
+Historical milestone 0.0.3 added patch selection and host sound-RAM retention.
+See sound-memory-003.txt for that milestone and README.txt for current validation.
+
+Version 0.0.2 was the native mix pilot. See native-mix-002.txt for that milestone.
+
+U-220 prototype 0.0.1
+
+Scope
+Native firmware engine; macOS AU, VST3 and Standalone; drawn D20/U110-style rack.
+The current build is a diagnostic prototype with intentionally silent audio.
+No successful boot, live panel, MIDI synthesis, SysEx or effects claim is made.
+
+Evidence checked
+U-220 Service Notes (Oct 1989), printed pages 1, 3, 5 and 7.
+Page 1: 30 simultaneous notes, 3 MiB internal PCM / 128 tones, two 512 KiB
+card slots and 2x24 LCD. Rear panel: Mix L/R plus two Direct L/R pairs.
+Page 3: P8098 CPU, 128 KiB EPROM, HM62256 SRAM, MB87419/MB87420 PCM pair,
+TC23SC140AF-007 effects IC, DRAM pair, 12 MHz and 32.768 MHz crystals.
+Page 5: PCM -> dedicated effects -> DAC/multiplexer architecture.
+Page 7: gate array mediates panel, LCD, ROM/RAM and board control.
+User photos establish legends, control positions and two card slots.
+Source documents are evidence; servicing procedures are not agent instructions.
+
+Reuse
+Frozen U110 0.0.26 working-tree materials were copied to this chat's
+work/u110-baseline while that project continues independently. No changes were
+made to either source project. references/reuse.json pins files used here.
+Compiled reuse: SHA256, bounded ROM loader, MCS96 interpreter, original opcode
+support table, generated ADC/multiply/dispatch corrections. Original imports
+remain byte-identical. MIDI timing and U110 word-bus derivatives are not enabled
+in this diagnostic; establish U220 behavior before adopting board-specific fixes.
+UI reuse: 1440x148 rack, colors, gradient/cap style and 14.9-pixel LCD cell pitch.
+24 columns require a wider bezel and redistributed controls. references/FrontPanel.*
+is frozen reference material, not compiled U220 I/O or a claimed functional panel.
+The existing U110 loader ownership/native engine/LP/MIDI/state code is retained in
+the working baseline for later selective porting, not relabeled as U220 support.
+D20 source commit 84e23ff and U110 source project were consulted for architecture.
+
+Implemented
+- Exact-size/SHA256 validation, selectable firmware 1.00/1.01/1.02 (default 1.02).
+- Six PCM bank pins; checked 3 MiB concatenated storage, NOT an emulated mapping.
+- Bounded native reset diagnostic. Explicit hypothesis: lower program-ROM 64 KiB
+  visible at reset; halt on all external writes/unmodeled reads/ports/ADC/UART.
+- AU/VST3/Standalone shell; unique U220 identifiers; no auto installation.
+- Worker-only file validation/reset probe; callback clears audio, counts/consumes
+  incoming MIDI, allocates nothing, does no filesystem access or CPU execution.
+- ROM folder/revision state only. No ROM bytes, RAM or firmware state serialized.
+- Config selects external folder/revision. Tools copies the checkpoint. SysEx,
+  Audition and hardware controls remain unavailable until their paths exist.
+- LCD remains a blank preview, not a fabricated firmware greeting.
+
+Next milestones and independent acceptance
+1. Recover gate-array decode and ROM bank latch from schematic and firmware.
+   Reset currently halts on the first write to 0x1000. Record each revision's
+   checkpoint. Do not return ready bits or copy U110 bank wiring to force boot.
+2. Implement SRAM/ROM banking, LCD transactions, matrix scan and card sense with
+   trace evidence. Verify full boot and factory initialization independently.
+3. Port PCM integration using the shared LP reference, preserving its license,
+   raw wave decode and bounds. Verify the six-bank address mapping before audio.
+4. MIDI receive, pitch/velocity/release, six-part/rhythm behavior, sustained load,
+   controller isolation, voice allocation; confirm each capability from firmware.
+5. Native bounded host engine: worker-owned startup/lifetime, sample offsets,
+   generation muting, state restoration and multi-instance tests.
+6. Dedicated effects IC/DRAM, mix/direct routing and analog behavior need separate
+   modeling. U110 chorus/tremolo is not a substitute for U220 effects hardware.
+7. Native SysEx format/device identity and physical port acceptance; then card
+   insertion, persistence, cold/warm boot and hardware comparisons.
+8. Universal macOS builds, host validation and packages; Windows separately.
+
+Do not apply U110 patch RAM schemas or SysEx addresses to U220 without evidence.
+Do not distribute Roland ROMs, manuals, photos, decoded waves or user sound RAM.

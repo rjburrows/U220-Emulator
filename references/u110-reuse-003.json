@@ -1,0 +1,23 @@
+{
+  "source_project": "roland-u110-emulator",
+  "reference_files": {
+    "plugin/NativeStateMailbox.h": "e7a3293c2536e650c362ef15346d6182ccb81ade79463bd2e2f3165a2ab81e09",
+    "plugin/LoaderSession.h": "8bc1742c5a9a715b53315431f87b50e038a292ea988b95a03bff86931165d5e2",
+    "tests/part_editing_host_test.cpp": "d7067f2f2f8b871a5cc63495516f9b2dbcbbc70d752bae7cb391eed9e3145ab6"
+  },
+  "adapted_concepts": [
+    "coherent full-SRAM plus panel snapshot",
+    "generation-safe worker preparation and handoff",
+    "restore physical sound memory before firmware boot",
+    "strict state guards and legacy migration",
+    "actual-editor button-state regression",
+    "failed-load retention"
+  ],
+  "u220_specific": [
+    "32768-byte IC10 layout",
+    "schema 2 and U220 ROM identity pins",
+    "160ms key pulse instead of U110 80ms",
+    "U220 native menu/timing acceptance"
+  ],
+  "original_project_modified": false
+}

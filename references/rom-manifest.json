@@ -1,0 +1,56 @@
+[
+  {
+    "id": "firmware0",
+    "filename": "roland_u220_pgm_v1-00.bin",
+    "size": 131072,
+    "sha256": "d77803b2f0b6a2dc644d6b29ef0fde0ec0fd158da931c8163239cf3834a5e10c"
+  },
+  {
+    "id": "firmware1",
+    "filename": "roland_u220_pgm_v1-01.bin",
+    "size": 131072,
+    "sha256": "476aff5a6d52fc5a6c2474405430c5d417cf5e4bac132f0fa33927a2f8291c10"
+  },
+  {
+    "id": "firmware2",
+    "filename": "roland_u220_pgm_v1-02_(15209245_LH530847).bin",
+    "size": 131072,
+    "sha256": "e46221934f1cb7d194f9f496af71c94ce75971810a51c1b12f2ba8030eb35bac"
+  },
+  {
+    "id": "wave0",
+    "filename": "roland_t110_u110_u220_waverom0.bin",
+    "size": 524288,
+    "sha256": "45b9985957fb2109759c2358dac41c9f451f2da48f0a0ccbe2f39c597d748617"
+  },
+  {
+    "id": "wave1",
+    "filename": "roland_t110_u110_u220_waverom1.bin",
+    "size": 524288,
+    "sha256": "c9511904c41823ce024629892be56bd9b2ffaf1c774a13521642add0e92b9762"
+  },
+  {
+    "id": "wave2",
+    "filename": "roland_t110_u110_u220_waverom2.bin",
+    "size": 524288,
+    "sha256": "b5fe5ab6844f9f5d2131bae77f4741aafc62386174a6aec8d1cf22433f4d5036"
+  },
+  {
+    "id": "wave3",
+    "filename": "roland_t110_u110_u220_waverom3.bin",
+    "size": 524288,
+    "sha256": "38863ca237af77ede27f26b6f8bb53c10477939d796c7306fd900ae124f60aa9"
+  },
+  {
+    "id": "wave4",
+    "filename": "roland_u220_waverom4_(sn-u110-08).bin",
+    "size": 524288,
+    "sha256": "fe8eb62e08e70048a0a8b225eb765df3a8afef4f5bbf1fac3e1eaa997aa33a53"
+  },
+  {
+    "id": "wave5",
+    "filename": "roland_u220_waverom5_(sn-u110-09).bin",
+    "size": 524288,
+    "sha256": "c964b871570ea2792154c4e3aa52b390cf7a0d580aa8c7bc206e8a7ca21e1602"
+  }
+]

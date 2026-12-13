@@ -1,0 +1,81 @@
+U220 sound memory and patch selection — 0.0.3
+
+Historical checkpoint. See ../README.txt for current effects, card support and session behavior.
+
+Accepted behavior
+The native panel now recognizes short clicks reliably. VALUE selects the next or
+previous stored patch; channel-16 MIDI program change selects patches under the
+initialized receive configuration. MIDI performance notes continue on channel 1.
+The initialized setup has no supplied factory bank: unfilled patch slots have
+blank names. Fresh initialization writes the firmware-created piano to P-01 and
+its timbre to T-001 so the sound can be recalled after selecting another patch. Other slots remain blank.
+The original Edit/Patch/Name and Data/Write/Patch menus can rename and store the
+initialized piano. Tests change its first letter, write P-01, select P-02, then
+return to the edited P-01. No patch fields are changed by guessed host RAM writes.
+
+Timing finding
+The earlier checks sampled the LCD while a patch change was still being applied
+and queued for display. A 300 ms observation could still show the old patch; the
+later refresh shows the selected patch. A separate issue was short mouse clicks:
+the U220's scan/debounce needs a longer pulse than the U110 pilot's 80 ms minimum.
+The U220 now extends each rising key edge to at least 160 ms, while preserving
+longer physical holds and native repeat behavior. The CPU, firmware and LCD timing
+are not patched to accelerate the display. Tests use genuine 5 ms editor presses
+and allow 1200 ms of emulated time for the original firmware's response.
+
+Saved host sessions — schema 2
+The processor saves the entire 32768-byte IC10 SRAM, ROM source directory,
+firmware revision and master trim. The payload includes exact size, SHA256 and
+firmware-image identity. ROM bytes, decoded waves and CPU/device execution state
+are not serialized. Folder-only schema-1 sessions remain accepted and initialize
+blank memory as before. Unknown schemas, invalid revision/gain, bad encodings,
+wrong sizes, incomplete RAM, hash mismatch and mismatched firmware identity are
+rejected before submitting a candidate. Parsing is bounded to a 64 KiB state.
+
+The audio writer publishes one coherent SRAM/LCD/source/generation frame using
+the U110-derived triple-buffer mailbox. Saving reads that snapshot; it never reads
+live mutable CPU RAM from a different thread. Before the first audio callback, a
+worker-prepared snapshot supplies the same data. Saving after a failed folder load
+uses the active engine's actual source identity, not the failed requested path.
+RAM copying/publication remains allocation-free and bounded in processBlock.
+
+Restore prepares a separate engine on the worker, restores the complete physical
+SRAM before reset and lets the unmodified firmware boot it. It does not replay a
+cold Memory Initialize or overwrite a guessed patch address. The selected patch,
+stored edits and the tested temporary name edit survive. Native voices and menu
+cursor position restart normally; running notes are not resumed. The retained
+boot waits for the firmware's main page and allows its display refresh to finish.
+
+A validated candidate and its restored master trim are adopted together at the
+next audio block. Stale requests cannot replace newer candidates. If ROM loading
+or native boot fails, the existing engine, sound RAM and master trim remain active.
+Config folder reloads keep current SRAM when the firmware revision matches.
+Changing revision starts from initialized memory. Config's explicit "Initialize
+blank sound memory" item starts fresh when wanted; it is not used during restore.
+Retired engines and decoded ROMs are still destroyed on the worker.
+
+Verification
+- Three supplied firmware revisions: short key pulses, firmware rename and Write,
+  temporary-edit SRAM reboot, native piano/release, VALUE and MIDI program selection,
+  stored-patch recall, selected-patch reboot. ASan/UBSan repeat this native suite.
+- Public state-codec cases use synthetic SRAM: exact roundtrip, version/revision,
+  size, hash, encoding and firmware-identity checks; rejection leaves output intact.
+- Actual processor/editor: 5 ms cap clicks rename the native patch; save into host
+  memory, restore into a new processor, play/release and read back the edited sound
+  through a fresh firmware boot. ROM identity, revision and master trim match.
+- Corrupt serialized state and a hash-valid SRAM image that cannot complete native
+  boot both retain the working engine; the latter cannot change its master trim.
+- No allocation in the normal callback including SRAM publication. Failed-load,
+  sample-offset, split-block, original reset, mixer and CPU-word regressions remain.
+- The native retention suite is built with ASan/UBSan. A separate instrumented
+  test driver repeats the processor/editor checks; the shared JUCE build itself
+  is not fully sanitizer-instrumented. This is not a ThreadSanitizer claim.
+- The editor closes/reopens using JUCE's editorBeingDeleted host-wrapper contract.
+  The expanded test initially omitted that notification; its lifecycle is corrected.
+
+Limits
+This is native SRAM retention, not a CPU checkpoint. It does not continue held
+notes or restore a particular editing-page cursor. See factory-and-performance.txt
+for the subsequent factory SysEx import and the remaining validation work.
+Reverb/chorus remain bypassed; the stereo mix uses the existing IC25 mixer model.
+No captured SRAM or host-state dump is included in the release package.

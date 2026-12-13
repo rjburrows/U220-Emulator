@@ -1,0 +1,12 @@
+{
+  "opt_in": "Mcs96Cpu::unalignedExternalWords",
+  "default": false,
+  "reason": "P8098 byte bus odd external word addresses; internal register words unchanged",
+  "original_header_sha256": "8faa783be215fb7e3d05359fc8995e8ed544c72a6ee44404a8a54e9fbb592dc8",
+  "generated_files": {
+    "mcs96_cpu.cpp": "37f5d8ce7efdcaec0a02ea5838b2262117fbccc62f0a77de581b9057c183559d",
+    "mcs96_cpu.h": "262a9e68a22f954cdeec1182936d98308d5a7d9493b6da85e87e990a504bcc27",
+    "mcs96ops.hxx": "f35ee350857c8692437e16aa012f498f62ecaba218b3bed0585fa59e18d538d1"
+  },
+  "tests": "tests/word_bus_test.cpp"
+}

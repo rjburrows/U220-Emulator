@@ -1,0 +1,84 @@
+Native mix pilot 0.0.2
+
+Completed behavior
+The original 128 KiB firmware now runs past reset, initializes LCD and effects
+registers, identifies built-in PCM data and asks to initialize blank sound RAM.
+The worker presses/releases ENTER through the key matrix; the CPU creates the
+initialized Acoust Piano patch itself. No host writes guessed patch-RAM fields.
+Native MIDI note-on/off then drives voice allocation, PCM parameters and envelope
+completion. The output is a dry stereo mix, not a substitute sample player.
+
+Memory model
+0100-07FF: low working RAM (not a program-ROM alias).
+0800-0FFF: 2 KiB banked window selected by the latch at 1000.
+1001: second gate latch, retained/read back.
+1002-1FFF: fixed top of IC10, physical SRAM 7002-7FFF.
+2000-FFFF: fixed lower program-ROM half.
+Window bank 00-0F selects each 2 KiB SRAM page. 80-9F selects the upper 64 KiB
+of program ROM. Bank 10 is LCD, 30 key/card sensing, 40 IC25, 60 PCM.
+The firmware also probes an undecoded 70 window. Reads follow the pulled-up AD
+bus (RA1/2) and writes reach no modeled device; its comparison instructions are
+retained. This profile is recorded explicitly, rather than a fabricated ready bit.
+Other unknown device accesses stop native audio with a visible fault.
+
+The map was inferred incrementally from firmware helper routines and checked
+against the circuit topology and an independent BSD U220 native-core reference.
+An early discovery hypothesis mapped bank 96 into the lower program-ROM half;
+that returned instruction bytes instead of startup constants. The implemented
+upper-half map returns the firmware's constant table and correct device selectors.
+Discovery scaffolding is not shipped or used as a fallback.
+
+PCM and mixer
+Six external raw dumps are validated by exact size and SHA256, descrambled with
+the U110's established wiring permutation and placed at 000000,100000,200000,
+300000,080000,180000. Empty card windows 280000/380000 remain ff and card detect
+lines remain inactive. Actual card playback stops as unsupported.
+The native LP reference runs at 32 kHz (32.768 MHz / 1024); each frame is 375 CPU
+oscillator ticks. Firmware wave-table reads use the full shared phase/bank latches
+and +2 transfer lookahead, consistent with the U110 reference profile.
+Selectors 32/33 are retained in shared latches and are not aliased to playable
+voices 0/1. Their special modulation behavior is not implemented.
+IC25 program/data writes and program readback follow firmware transactions. Its
+BSD reference mixer keeps gain and destination words separate, including voices
+whose two addresses differ. Dry, reverb-send, chorus-send and direct contributions
+are summed into stereo Mix for this pilot. The effect sends receive no modeled
+reverb/chorus return; no separate physical/direct buses or analog stage are claimed.
+
+CPU correction
+The P8098 external byte bus needs odd-address word transfers. A separate opt-in
+build derivative preserves odd external addresses while keeping internal register
+word alignment and the historical default. Public synthetic tests verify both
+modes, both reads and writes. Original CPU imports remain byte-identical; the
+Stage 0 reset checkpoint remains unchanged. The ADC input uses the schematic's
+battery buffer on ACH7 (3 V / 5 V reference), with ACH4-6 grounded.
+
+U110 reuse review
+The active U110 project was consulted again at the user's request. Adopted:
+worker-only boot/destruction, bounded native render budget, coherent triple-buffer
+LCD mailbox, minimum 80 ms panel pulse, generation checks before async publication
+and a 5 ms volume ramp. Exact mailbox provenance is in references/u110-reuse-002.json.
+U110 patch-RAM layouts, SysEx/device addresses, output-mode tables and unfinished
+chorus/tremolo work were not applied to U220. The original project was unchanged.
+
+Acceptance
+Public tests cover original hash/catalog and reset boundaries, historical/odd
+external word behavior, IC25 gain/destination separation and program readback,
+and unloaded plug-in lifecycle/state/editor behavior.
+Private tests use each supplied firmware revision (1.00,1.01,1.02), independently
+boot and initialize two machines, render piano MIDI notes at 48 kHz with different
+block splits, require identical samples, finite nonzero audio and exact silence
+with zero active voices after release, and reject an oversized MIDI queue.
+Private processor checks cover worker handoff, host sample offsets, native output
+and release, plus no allocation in the steady callback on the calling audio thread.
+The five-second demonstration renders notes 60,64,67,72 at 32 kHz. Spectral checking
+finds first-note C4 at 261.35 Hz (about -1.8 cents); its final 250 ms is exactly silent.
+This is software evidence, not a comparison against a physical U220.
+
+Remaining limits
+Only initialized piano behavior is accepted. VALUE/program-change tests did not
+yet establish next-patch selection under the initialized receive configuration;
+do not claim a working factory patch browser. Full panel/other tone/part/controller
+acceptance, pan and routing audits, persisted sound RAM, factory dump import, live
+SysEx, cards, effects DSP, analog output, Logic and real MIDI hardware remain work.
+The UI exposes native panel controls for investigation, not an exhaustive panel
+acceptance claim. No Roland material or rendered audio is included in release ZIPs.

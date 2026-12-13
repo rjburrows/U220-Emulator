@@ -1,0 +1,14 @@
+[
+  {
+    "firmware": "1.00",
+    "output": "Validated firmware 1.00 and six wave banks (3145728 bytes).\nunmodeled external write | PC 0x25c5 | write 0x1000 = 0x30 | 9 instructions, 135 ticks\nReset lower-bank hypothesis only. Boot, panel, MIDI and audio are not established.\n"
+  },
+  {
+    "firmware": "1.01",
+    "output": "Validated firmware 1.01 and six wave banks (3145728 bytes).\nunmodeled external write | PC 0x25c5 | write 0x1000 = 0x30 | 9 instructions, 135 ticks\nReset lower-bank hypothesis only. Boot, panel, MIDI and audio are not established.\n"
+  },
+  {
+    "firmware": "1.02",
+    "output": "Validated firmware 1.02 and six wave banks (3145728 bytes).\nunmodeled external write | PC 0x25c5 | write 0x1000 = 0x30 | 9 instructions, 135 ticks\nReset lower-bank hypothesis only. Boot, panel, MIDI and audio are not established.\n"
+  }
+]
