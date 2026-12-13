@@ -7,6 +7,17 @@ plug-in under its original AU and VST3 identifiers.
 
 Host audio supports sample rates from 8 to 192 kHz.
 
+AI Coding Assist Note
+
+This code was produced by myself co-engineering with AI tools (specifically
+Codex). However, this is not a 'vibe-coded' application. I have a technical
+background as both a programmer an technical system builder. As much as possible
+I have tried to ensure CPU/RAM efficiency, robust code deployment and secure and
+reliable operations. I did not write every line of code by hand myself, but I
+have taken every care possible in its build and operational testing. That said -
+nothing is perfect. So as you find issues - please log issues with the error and
+steps to reproduce.
+
 First sound
 
 The AU, VST3 and Standalone versions run original U-220 firmware with native
