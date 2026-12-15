@@ -46,3 +46,12 @@ Compare a local dump with `shasum -a 256 "/path/to/image.bin"`. [Machine-readabl
 Choose the folder under Config. Only verified installed revisions appear. If the previous choice is unavailable on folder selection, the highest available revision is preferred. Firmware 1.02 is the main test target. Press Audition and confirm an audible piano on initialized memory.
 
 For factory sounds, set the firmware receive ID to match your own dump. Choose SysEx → Load .syx, leave safe pacing on and wait for completion. Confirm the expected patch, timbres and rhythm setup before saving. [Using defaults](session-persistence.md) · [Troubleshooting](user-guide.md#troubleshooting)
+
+## Planned preview packages
+
+Quit your DAW before updating. Back up existing files and avoid installing duplicate instrument copies.
+
+- **macOS universal** — Customize selects the application in `/Applications`, AU in `/Library/Audio/Plug-Ins/Components` and VST3 in `/Library/Audio/Plug-Ins/VST3`. Documentation goes in `/Library/Application Support/U220Emulator`. For manual ZIPs use the user locations above instead. To uninstall remove the selected U-220 bundles and documentation.
+- **Windows x64** — Select standalone and/or VST3. The default shared location is `C:\Program Files\Common Files\VST3`. For a manual copy keep the entire `U-220 Emulator.vst3` directory together. Rescan in your DAW. Remove a setup installation using Installed apps, or remove only the manually copied files.
+
+Preserve your ROM library, saved sounds and configuration. The preview recipes produce unsigned installers. No public downloads are available yet.

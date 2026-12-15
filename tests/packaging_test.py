@@ -1,0 +1,83 @@
+"""Exercise the release payload without running installer compilers."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import package_release as pkg
+
+
+class Packaging(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.stage = self.root / "payload"
+        self.exe = self.root / "Standalone/U-220 Emulator.exe"
+        contents = self.root / "VST3/U-220 Emulator.vst3/Contents"
+        self.vst = contents / "x86_64-win/U-220 Emulator.vst3"
+        self.meta = contents / "Resources/moduleinfo.json"
+        for path in (self.exe, self.vst, self.meta):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"MZ" + bytes(58) + bytes([64, 0, 0, 0]) + b"PE\0\0\x64\x86")
+        self.meta.write_text('{"Name":"U-220 Emulator","Version":"1.2.3",'
+                             '"Factory Info":{"Vendor":"MIDI Vintage",},}')
+        self.version = patch.object(pkg, "windows_version", return_value="1.2.3")
+        self.version.start()
+        self.addCleanup(self.version.stop)
+
+    def stage_windows(self):
+        pkg.windows_files(self.root, self.stage, "1.2.3")
+
+    def test_allowlist_and_checksums(self):
+        (self.exe.parent / "unrelated.bin").touch()
+        self.stage_windows()
+        manifest = self.stage / "SHA256SUMS.txt"
+        pkg.checksums(self.stage, self.stage.rglob("*"), manifest)
+        self.assertEqual(len(manifest.read_text().splitlines()), 3)
+        archive = self.root / "test.zip"
+        pkg.make_zip(self.stage, archive)
+        with zipfile.ZipFile(archive) as z:
+            self.assertEqual(len(z.namelist()), 4)
+            self.assertEqual(z.read("payload/" + self.vst.relative_to(self.root).as_posix()), self.vst.read_bytes())
+
+    def test_wrong_arch(self):
+        self.vst.write_bytes(self.vst.read_bytes()[:-2] + b"\x4c\x01")
+        with self.assertRaisesRegex(ValueError, "x64"):
+            self.stage_windows()
+
+    def test_wrong_version(self):
+        with self.assertRaisesRegex(ValueError, "Version mismatch"):
+            pkg.windows_files(self.root, self.stage, "2.0.0")
+
+    def test_missing_metadata(self):
+        self.meta.unlink()
+        with self.assertRaisesRegex(ValueError, "Unexpected Windows"):
+            self.stage_windows()
+
+    def test_installer_identity(self):
+        recipe = (pkg.REPO / "packaging/windows/U220Emulator.iss").read_text()
+        self.assertIn("AppId={{B95D1747-9FF2-46ED-AFC8-728B648B89A2}", recipe)
+        self.assertIn("AppName=" + pkg.PRODUCT, recipe)
+        self.assertNotIn("D-20", recipe)
+
+    def test_mac_destinations(self):
+        for part in ["Standalone", "AU", "VST3", "Documentation"]:
+            (self.stage / part).mkdir(parents=True)
+        def mock_run(*args):
+            if "--analyze" in args:
+                args[-1].write_bytes(pkg.plistlib.dumps([]))
+        with patch.object(pkg, "run", side_effect=mock_run):
+            pkg.mac_installer(self.stage, self.root / "unused", "1.2.3", "universal", "11.0", self.root, None)
+        tree = pkg.ET.parse(self.root / "Distribution.xml")
+        self.assertEqual(tree.find("options").get("hostArchitectures"), "arm64,x86_64")
+        self.assertEqual(len(tree.findall("choice")), 4)
+        self.assertEqual(tree.find("choice[@id='Documentation']").get("enabled"), "false")
+        self.assertTrue((self.root / "AU-root/Library/Audio/Plug-Ins/Components").is_dir())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12,7 +12,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PANEL = "docs/images/u220-panel.png"
 PANEL_HASH = "cd318a9308a1f1b5a1305eef3805ec217628d6216ff836b79f8393f5574df2d2"
-TOP = {".clang-format", ".gitattributes", ".gitignore", "CMakeLists.txt", "LICENSE",
+TOP = {".github/workflows/package.yml", "packaging/windows/U220Emulator.iss", "packaging/README.txt",
+       ".clang-format", ".gitattributes", ".gitignore", "CMakeLists.txt", "LICENSE",
        "README.txt", "README.md", "THIRD_PARTY.md", "SECURITY.md", "CONTRIBUTING.md"}
 ALLOWED = {
     "cmake": {".cmake"}, "docs": {".md", ".txt"}, "notices": {".txt", ".json"},

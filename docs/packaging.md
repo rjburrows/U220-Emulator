@@ -8,7 +8,7 @@ Before packaging, select a reviewed commit, verify a fresh complete clone, run t
 
 For each platform, allow only intended executables and resources, instructions, build metadata, license notices and matching source. Include the [license register](licensing.md), applicable original license texts and local build transformations. Confirm corresponding source availability for the actual dependencies. Exclude test media, user settings, captures, private logs, DAW data and personal paths. Review the final extracted contents, verify signatures and test install, update and removal on clean machines.
 
-Windows x64, installer production, distribution archive auditing, signing policy and GitHub Actions belong to subsequent release work. Do not present a locally signed bundle as a notarized download.
+Windows compilation, final package inspection, signing and hosted validation remain outstanding. Do not present a locally signed bundle as a notarized download.
 
 ## Universal macOS preflight
 
@@ -28,3 +28,11 @@ python3 tools/check_macos_preview.py "$B" > "$B/preflight.json"
 The last command checks the three Release bundles, including their file lists, plug-in identities, architecture slices, linked libraries and deployment targets. It signs temporary copies ad hoc and verifies both slices. It leaves the originals and installed products untouched. The JSON records SHA-256 hashes of original files. Generate fresh distribution checksums after final signing and packaging.
 
 Distribute one universal build per format. Use both native architectures in the installer host list (`arm64,x86_64`). Run tests in the host's native architecture. Check the oldest supported system and Intel hardware separately. No translation layer is required for the emulator.
+
+## Manual release workflow
+
+The local workflow in `.github/workflows/package.yml` uses manual dispatch only. It has read-only repository permissions. The two jobs build macOS universal and Windows x64 with JUCE 8.0.15 pinned by commit. The collector verifies the four downloads against two SHA-256 manifests. Platform artifacts expire after seven days and the combined `U220Emulator-installers` artifact after fourteen days. There is no release upload or automatic publication.
+
+From a clean full clone run `python3 -B tools/package_release.py --build "$B"` to stage and inspect a temporary payload. This dry run verifies the current source archive and existing binaries separately. It does not prove an existing build was compiled from HEAD. For distribution use a fresh build of that commit with a clean pinned JUCE Git checkout. The explicit `--installers` flag enables installer and manual ZIP creation under a new `packages` directory inside the build tree. Use Inno Setup 6.3 or later on Windows with ISCC.exe on PATH. Configure Visual Studio 2022 x64 with `U220_STATIC_MSVC_RUNTIME=ON`.
+
+The expected stems are `U220Emulator-<version>-macOS-universal` and `U220Emulator-<version>-Windows-x64`. The Mac bundles receive ad hoc signatures for testing. Both installers are unsigned. Inspect the expanded files, confirm matching dependency sources, and test install, update, removal and host scanning before distribution. No ROMs or user sessions belong in these builds.
