@@ -10,7 +10,7 @@ This preview is intended for personal exploration and demonstration. Roland Corp
 
 ## Availability
 
-The current target is Apple Silicon macOS, with Standalone, Audio Unit (AU) and VST3 formats. This source preview has no public installer. Intel and Windows builds are unverified. [Build and install locally](docs/installation.md) or review the [remaining limitations](docs/known-limitations.md).
+The universal macOS build includes native Apple Silicon and Intel code in each format (Standalone, Audio Unit and VST3). This source preview has no public installer. Intel and Windows builds are unverified. [Build and install locally](docs/installation.md) or review the [remaining limitations](docs/known-limitations.md).
 
 ## First sound
 

@@ -2,7 +2,7 @@
 
 ## Local macOS build
 
-The tested target is Apple Silicon. Use the [source build instructions](testing.md) and quit your DAWs before replacing local bundles. There is no public installer or notarized download for this revision.
+Each universal bundle runs natively on Apple Silicon and Intel. Use your DAW in native mode. Hardware testing so far covers Apple Silicon. Use the [source build instructions](testing.md) and quit your DAWs before replacing local bundles. There is no public installer or notarized download for this revision.
 
 In `build/juce/plugin/U220Emulator_artefacts/Release`, open the appropriate format folder. Back up the previous bundles before replacing them. Avoid merging bundle contents.
 

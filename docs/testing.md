@@ -1,6 +1,6 @@
 # Building and testing 0.0.41
 
-Start with a complete local clone of the commit under review and an empty build directory. Keep test media outside the checkout. These commands assume the repository root. Use CMake 3.22 or later, a C++17 compiler for the core, C++20 for the JUCE integration and Python 3.9 or later for the audit. The macOS build also needs Xcode command line tools. The current target is arm64.
+Start with a complete local clone of the commit under review and an empty build directory. Keep test media outside the checkout. These commands assume the repository root. Use CMake 3.22 or later, a C++17 compiler for the core, C++20 for the JUCE integration and Python 3.9 or later for the audit. The macOS build also needs Xcode command line tools. The macOS release target is universal (arm64 and x86_64). Run tests natively on each available Mac.
 
 ## Offline source audit
 
@@ -23,7 +23,7 @@ Use the external [JUCE 8.0.15 source](https://github.com/juce-framework/JUCE/tre
 ```sh
 JUCE="/absolute/path/to/JUCE"
 cmake -S . -B build/juce -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_OSX_ARCHITECTURES=arm64 -DU220_BUILD_PLUGIN=ON \
+  -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DU220_BUILD_PLUGIN=ON \
   -DU220_JUCE_SOURCE_DIR="$JUCE"
 cmake --build build/juce --parallel 4
 ctest --test-dir build/juce --output-on-failure

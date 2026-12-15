@@ -1,7 +1,7 @@
 U-220 Emulator technical notes
 
 See README.md for the public overview, setup, licensing and acknowledgements.
-Version 0.0.41 is an experimental test build for Apple Silicon macOS.
+Version 0.0.41 is an experimental test build for macOS (universal Apple Silicon and Intel).
 MIDI Vintage retains the existing AU and VST3 identifiers for project recall.
 The host supports sample rates from 8 to 192 kHz.
 

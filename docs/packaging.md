@@ -27,18 +27,4 @@ python3 tools/check_macos_preview.py "$B" > "$B/preflight.json"
 
 The last command checks the three Release bundles, including their file lists, plug-in identities, architecture slices, linked libraries and deployment targets. It signs temporary copies ad hoc and verifies both slices. It leaves the originals and installed products untouched. The JSON records SHA-256 hashes of original files. Generate fresh distribution checksums after final signing and packaging.
 
-On Apple Silicon with Rosetta, repeat the public tests from the build directory using the Intel slice.
-
-```sh
-(
-  set -e
-  cd "$B"
-  for test in u220_tests u220_mixer_tests u220_word_bus_tests u220_snapshot_mailbox_tests; do
-    arch -x86_64 "./$test"
-  done
-  arch -x86_64 ./plugin/u220_shell_test
-  arch -x86_64 ./plugin/u220_shell_test --hosted-click
-)
-```
-
-Record translated results separately. Check actual OS compatibility on the oldest supported system and repeat on Intel hardware before advertising support.
+Distribute one universal build per format. Use both native architectures in the installer host list (`arm64,x86_64`). Run tests in the host's native architecture. Check the oldest supported system and Intel hardware separately. No translation layer is required for the emulator.
