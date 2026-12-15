@@ -82,8 +82,9 @@ void checkNativeEffects(std::shared_ptr<const u220::NativeRoms> roms, const u220
         "native output assign selects one effect");
   for (unsigned i=0; i<4; ++i) press(exit);
  };
- constexpr unsigned rate=32000, block=32, length=rate*2;
+ constexpr unsigned rate=32000, length=rate*2;
  const auto play = [&](u220::Engine& engine) {
+  constexpr unsigned block=32;
   const std::uint8_t on[]{0x90,60,100}, off[]{0x80,60,0};
   check(engine.midi(on,3), "effects note starts");
   std::vector<float> mix;
