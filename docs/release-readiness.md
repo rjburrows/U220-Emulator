@@ -31,3 +31,9 @@ This is a local review record. No public distribution or installer is authorized
 2. Complete [platform packaging](packaging.md), then review hosted builds, architecture coverage, checksums, signing disclosure and installation on clean machines. Intel and Windows are unverified.
 3. Run [manual acceptance](development-plan.txt) in Logic Pro and a VST3 DAW. Cover fresh insertion, paused clicks, project recall, multi-output routing, real IAC and physical MIDI, both card slots, factory banks and rhythm voice sharing. Retest all firmware revisions. Record performance at practical buffer sizes.
 4. Review open issues and known limitations. Choose the release number and obtain explicit approval before publication.
+
+## Universal macOS follow-up
+
+The [universal preflight](packaging.md#universal-macos-preflight) used checkout `8db0aad` with no private test media. All three 0.0.41 bundles passed inventory, identity, library and minimum OS checks for arm64 and x86_64 targeting 11.0. Ad hoc signatures on temporary copies verified. Six public tests passed natively and six under Rosetta. Two private CTest cases skipped as expected. The translated editor run logged macOS view-bridge connection errors but returned success. Repeat in a real DAW.
+
+The direct AU factory probe initialized three outputs and closed on both slices. The VST3 test host enabled Direct 2. Native Intel hardware, macOS 11 runtime, Windows, installer behavior and signing for distribution remain outstanding.
