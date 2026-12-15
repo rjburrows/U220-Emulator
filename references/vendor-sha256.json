@@ -1,0 +1,22 @@
+{
+  "third_party/88emu-lp/LICENSE.md": "33bc26d4498c183b703d1760ee45b8774d21d6e0178ca393dc715271840c7a21",
+  "third_party/88emu-lp/NOTICE.md": "e4652a496d32ccdec8c47f9d3fdf94f3944498a9cf96704aa8fe8e3883482e04",
+  "third_party/88emu-lp/lp/lp.cpp": "c5e5e1d6d0a5d088f41f82cac21ee26d14d0befa763b8a9ac38b17d9017a74aa",
+  "third_party/88emu-lp/lp/lp.h": "785782a949ef648cfa48111f3ce55a903645fd1eb62ebd92f9be68341cb148a8",
+  "third_party/88emu-lp/pcmInterpolation.h": "495e65dbb973248c0275021e90db4648e5db30e25c796a5b22af1141e8610483",
+  "third_party/88emu-rcc/LICENSE.md": "33bc26d4498c183b703d1760ee45b8774d21d6e0178ca393dc715271840c7a21",
+  "third_party/88emu-rcc/NOTICE.md": "288ed1d3b939352cb701cfcc0f098c12959faba71c5e47ceefe65529ed1e1a40",
+  "third_party/88emu-rcc/rcc.cpp": "b78789e4ba7a2a406ec85e11c944167eb5f5e24f7af4b7394d6fec858d6b9597",
+  "third_party/88emu-rcc/rcc.h": "c02df46aa9f5cd194641e43eb44c70719ebbb29d495bc93796598240e58df970",
+  "third_party/88emu-rcc/rccBus.cpp": "815722281054daea2b49f3d6e464079b265450d3e64e58ea7b9f4f56da3a35be",
+  "third_party/mcs96/MAME-BSD-3-Clause.txt": "0f63293ae034b9ec3d02207d91bfc483462488ca95d851072d772085d62c6d8d",
+  "third_party/mcs96/NOTICE.md": "9324b6cc36093ddf2e7b16f1acaf3ad711748050c53dcba11f75076373c718cb",
+  "third_party/mcs96/mcs96_cpu.cpp": "ff2c0a030f9432fe5218fa5b1995bd3d31afc7e5fd134d77edc93d35523a4929",
+  "third_party/mcs96/mcs96_cpu.h": "8faa783be215fb7e3d05359fc8995e8ed544c72a6ee44404a8a54e9fbb592dc8",
+  "third_party/mcs96/mcs96_exec.hxx": "a77433cc371f896ac21ee128c44a9b35b0ee7c34e1b3a374b3732e6b115ca0d7",
+  "third_party/mcs96/mcs96ops.hxx": "0bae3a0ed76a7bcdfab4c6578a9471737cadb7f99870d0336e68ca74f43dac2f",
+  "third_party/mcs96/mcs96ops_decls.hxx": "1eb11d209088f060bbfeb3bbc97759173198d937155434d487ef445355ff39ba",
+  "third_party/ostrich220/BSD-3-Clause.txt": "0f63293ae034b9ec3d02207d91bfc483462488ca95d851072d772085d62c6d8d",
+  "third_party/ostrich220/NOTICE.txt": "2c04ebbda7229422d451c3dc158da835f4ea2f60e144d3930298c5eb6478e63a",
+  "third_party/ostrich220/roland_u220_ic25.h": "3d07cb113df4130602b5efdd02550cea163d8df6ed1387bb6a4df782bea09377"
+}

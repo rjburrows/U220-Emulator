@@ -1,0 +1,37 @@
+"""Synthetic negative controls for the preview-source gate. No user files."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from audit_source import PANEL, check_archive, inspect
+
+
+class SourceAudit(unittest.TestCase):
+    def test_inputs(self):
+        self.assertFalse(inspect("src/valid.cpp", b"int value = 7;"))
+        for name, data in [
+            ("docs/bank.SyX", b"hidden"),
+            ("src/sample.cpp", bytes(10)),
+            ("docs/notes.md", b"x" * 4096),
+            ("docs/passwords.md", b"ghp_" + b"x" * 36),
+            ("docs/notes.md", b"/Users/" + b"example/secret"),
+            (PANEL, b"another picture"),
+        ]:
+            with self.subTest(name=name):
+                self.assertTrue(inspect(name, data))
+
+    def test_unexpected_archive_entries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "check.zip"
+            for name in ["docs/media.bin", "../README.md", "README.md"]:
+                with ZipFile(path, "w") as archive:
+                    archive.writestr(name, b"unexpected")
+                with self.assertRaises(ValueError):
+                    check_archive(path)
+
+
+if __name__ == "__main__":
+    unittest.main()

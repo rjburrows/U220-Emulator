@@ -38,7 +38,6 @@ DerivedData/
 *.[rR][oO][mM]
 *.[sS][yY][xX]
 *.[sS][yY][sS][eE][xX]
-*.mid
 *.raw
 *.wav
 *.aiff
@@ -47,7 +46,6 @@ DerivedData/
 *.state
 *.settings
 *.logicx
-*.aupreset
 *.vstpreset
 *.pdf
 *.jpg
@@ -64,3 +62,29 @@ DerivedData/
 *.mobileprovision
 
 *.defaultstate
+# Private sessions, sound libraries and distributable bundles
+*.[mM][iI][dD]
+*.[mM][iI][dD][iI]
+*.[sS][mM][fF]
+*.[sS][yY][sS][eE][xX]
+*.bank
+*.dump
+*.srm
+*.fxb
+*.fxp
+*.defaultstate.*
+*.exe
+*.msi
+*.dll
+*.bundle/
+*.tar
+*.7z
+*.pfx
+*.cer
+*.crt
+*.provisionprofile
+rom-location.xml
+start-with-default
+# Only this reviewed, ROM-free application rendering belongs in the source tree.
+!docs/images/u220-panel.png
+*.aupreset

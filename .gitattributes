@@ -1,3 +1,6 @@
 * text=auto eol=lf
 # CMake checks the exact upstream bytes before generating derivatives.
 third_party/** -text
+# Keep external notices byte-for-byte, including upstream line endings.
+notices/** -text -whitespace
+docs/images/*.png binary

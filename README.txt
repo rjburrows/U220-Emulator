@@ -1,22 +1,9 @@
-Roland U-220 emulator
+U-220 Emulator technical notes
 
-Version 0.0.41 for Apple Silicon macOS
-
-The plug-in manufacturer is MIDI Vintage. Existing projects can recall the
-plug-in under its original AU and VST3 identifiers.
-
-Host audio supports sample rates from 8 to 192 kHz.
-
-AI Coding Assist Note
-
-This code was produced by myself co-engineering with AI tools (specifically
-Codex). However, this is not a 'vibe-coded' application. I have a technical
-background as both a programmer an technical system builder. As much as possible
-I have tried to ensure CPU/RAM efficiency, robust code deployment and secure and
-reliable operations. I did not write every line of code by hand myself, but I
-have taken every care possible in its build and operational testing. That said -
-nothing is perfect. So as you find issues - please log issues with the error and
-steps to reproduce.
+See README.md for the public overview, setup, licensing and acknowledgements.
+Version 0.0.41 is an experimental test build for Apple Silicon macOS.
+MIDI Vintage retains the existing AU and VST3 identifiers for project recall.
+The host supports sample rates from 8 to 192 kHz.
 
 First sound
 

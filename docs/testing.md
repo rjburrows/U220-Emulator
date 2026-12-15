@@ -1,0 +1,72 @@
+# Building and testing 0.0.41
+
+Start with a complete local clone of the commit under review and an empty build directory. Keep test media outside the checkout. These commands assume the repository root. Use CMake 3.22 or later, a C++17 compiler for the core, C++20 for the JUCE integration and Python 3.9 or later for the audit. The macOS build also needs Xcode command line tools. The current target is arm64.
+
+## Offline source audit
+
+Run `python3 tools/audit_source.py` from a full clone. Review `git status --short --ignored` and `git diff --check` separately. The audit checks reachable Git trees, current tracked and nonignored files, known text patterns, reviewed notice and vendor hashes, and the panel screenshot. It cannot detect every encoded asset, validate rights or examine files outside the checkout. Check each staged change before publishing. Avoid uploading build or working directories.
+
+## Public core tests
+
+```sh
+cmake -S . -B build/core -DCMAKE_BUILD_TYPE=Release -DU220_BUILD_PLUGIN=OFF
+cmake --build build/core --parallel 4
+ctest --test-dir build/core --output-on-failure
+```
+
+The CPU, mixer, word bus and snapshot mailbox use synthetic inputs. Two additional native tests skip without private ROMs. A skip is not a hardware pass.
+
+## Build all three formats
+
+Use the external [JUCE 8.0.15 source](https://github.com/juce-framework/JUCE/tree/91ad83ae34a81e0833b1a2b0866f54846370ae53) pinned in [the baseline](../references/juce-baseline.json). Use the exact commit and a persistent path. Check `git -C "$JUCE" rev-parse HEAD` for a Git checkout. CMake checks the version and required source patterns, not the full dependency tree. Use a fresh build directory if the dependency moves.
+
+```sh
+JUCE="/absolute/path/to/JUCE"
+cmake -S . -B build/juce -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 -DU220_BUILD_PLUGIN=ON \
+  -DU220_JUCE_SOURCE_DIR="$JUCE"
+cmake --build build/juce --parallel 4
+ctest --test-dir build/juce --output-on-failure
+```
+
+This builds Standalone, AU and VST3 together. Run in a graphical macOS session for editor and embedded mouse checks. The synthetic shell covers legacy state decoding, malformed input, default compatibility, concurrent card sharing, editor controls and SysEx queues. The hosted mouse check exercises native events in a test host. To render the unloaded editor into a new file, run `build/juce/plugin/u220_shell_test "$PWD/build/panel.png"`.
+
+## Optional private integration
+
+```sh
+cmake -S . -B build/juce -DU220_TEST_ROM_DIR="/absolute/path/to/roms" \
+  -DU220_TEST_FIRMWARE_102_ONLY=ON \
+  -DU220_TEST_SYSEX_MIDI="/absolute/path/to/recording.mid"
+cmake --build build/juce --parallel 4
+ctest --test-dir build/juce --output-on-failure
+```
+
+The recorded test expects a track named `Roland U-220-Bulk` with ten valid U-220 DT1 messages in the reference layout. Omit the MIDI option if unavailable. Clear its cached value with `-DU220_TEST_SYSEX_MIDI=`. Recorded tests compare the simulated AU input with isolated firmware readback under both pacing choices. This does not run Logic or physical IAC routing. Use a separate fresh tree for ROM-free checks.
+
+With all firmware revisions supplied, set `U220_TEST_FIRMWARE_102_ONLY=OFF`. The host integration cases still use firmware 1.02. [Factory tests](factory-and-performance.txt) require a separate full bank. [Host tests](hosted-mouse.md) and [timing measurements](timing-041.txt) are distinct.
+
+## Sanitizers
+
+```sh
+cmake -S . -B build/sanitized -DCMAKE_BUILD_TYPE=Debug -DU220_ENABLE_SANITIZERS=ON
+cmake --build build/sanitized --parallel 4
+ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+  ctest --test-dir build/sanitized --output-on-failure
+```
+
+To include the native engine, set the same ROM options at configure time. For the processor harness use a separate build with JUCE and sanitizers enabled. Build `u220_shell_test` and run `ctest -R '^u220_(shell|hosted_click)$'` in that build directory. Do not distribute instrumented binaries. Sanitizer checks cover executed paths only.
+
+[Manual acceptance and remaining release work](release-readiness.md)
+
+## Source archive check
+
+Run from a complete, clean checkout. The ZIP here is a local test of the Git source export only. Use a fresh output path outside the repository.
+
+```sh
+python3 -B tests/source_audit.py
+scratch=$(mktemp -d)
+git archive --format=zip -o "$scratch/source.zip" HEAD
+python3 tools/audit_source.py --source-zip "$scratch/source.zip"
+```
+
+The check compares every source file with HEAD and rejects extra files, links, duplicate entries, missing content and altered bytes. It does not validate installer formats. Check those separately when packaging is implemented.

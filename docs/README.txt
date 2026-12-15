@@ -4,7 +4,9 @@ The three emulators run original Roland firmware using ROMs supplied by the user
 
 The U-220 combines native PCM voices with IC25 mixing and effects. Part assignments feed Mix and two optional stereo Direct pairs. Host sessions retain sound SRAM and the selected patch.
 
-Start with the First sound section in ../README.txt.
+Start with ../README.md, installation.md and user-guide.md.
+See licensing.md, upstream.md, testing.md and release-readiness.md for source
+and preview status. Historical notes below describe their original revisions.
 
 Using the instrument
 
