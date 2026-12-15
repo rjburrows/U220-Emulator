@@ -28,9 +28,10 @@ jobs:
         with:
           python-version: '3.12'
       - name: Audit source and exercise packaging guards
+        shell: bash
         run: |
           python -B tests/source_audit.py
-          python -B tests/macos_preview.py
+          if [[ "$RUNNER_OS" == macOS ]]; then python -B tests/macos_preview.py; fi
           python -B tests/packaging_test.py
           python -B tools/audit_source.py
       - name: Configure macOS universal
@@ -85,29 +86,34 @@ jobs:
           from pathlib import Path
           import hashlib
           import os
+          import re
 
           root = Path('installers')
-          for pattern in ('*-macOS-universal.pkg', '*-macOS-universal.zip', '*-Windows-x64-Setup.exe', '*-Windows-x64.zip'):
-              matches = list(root.glob(pattern))
-              if len(matches) != 1:
-                  raise SystemExit(f'Expected one {pattern}, found {len(matches)}')
-          if len(list(root.iterdir())) != 6:
-              raise SystemExit('Unexpected artifact count')
-          manifests = list(root.glob('*-SHA256SUMS.txt'))
-          if len(manifests) != 2:
-              raise SystemExit('Expected checksums from both platform builds')
-          checked = set()
-          for manifest in manifests:
-              for line in manifest.read_text().splitlines():
+          versions = set()
+          expected_files = set()
+          for platform, suffix in [('macOS-universal', '.pkg'), ('Windows-x64', '-Setup.exe')]:
+              manifests = list(root.glob(f'U220Emulator-*-{platform}-SHA256SUMS.txt'))
+              if len(manifests) != 1:
+                  raise SystemExit(f'Expected one checksum manifest for {platform}')
+              manifest = manifests[0]
+              stem = manifest.name.removesuffix('-SHA256SUMS.txt')
+              match = re.fullmatch(r'U220Emulator-(\d+\.\d+\.\d+)-' + platform, stem)
+              if not match:
+                  raise SystemExit(f'Unexpected artifact name {stem}')
+              versions.add(match[1])
+              required = {stem + '.zip', stem + suffix}
+              expected_files.update(required | {manifest.name})
+              for line in manifest.read_text(encoding='utf-8').splitlines():
                   expected, name = line.split('  ', 1)
-                  if Path(name).name != name:
-                      raise SystemExit(f'Unexpected checksum path: {name}')
-                  path = root / name
-                  if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-                      raise SystemExit(f'Checksum mismatch: {name}')
-                  checked.add(name)
-          if checked != {p.name for p in root.iterdir() if p not in manifests}:
-              raise SystemExit('Missing or unexpected release files')
+                  if name not in required:
+                      raise SystemExit(f'Unexpected or duplicate checksum path {name}')
+                  required.remove(name)
+                  if hashlib.sha256((root / name).read_bytes()).hexdigest() != expected:
+                      raise SystemExit(f'Checksum mismatch for {name}')
+              if required:
+                  raise SystemExit(f'Missing checksums for {platform}')
+          if len(versions) != 1 or expected_files != {p.name for p in root.iterdir()}:
+              raise SystemExit('Mixed versions or unexpected release files')
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
               summary.write('Download **U220Emulator-installers** below for both platforms.\n\n')
               summary.write('Includes macOS universal PKG, Windows x64 Setup.exe, manual ZIPs and verified SHA-256 checksums. No ROM images.\n')

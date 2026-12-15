@@ -111,10 +111,10 @@ def audit():
         for reason in inspect(name, path.read_bytes()):
             problems.append(f"{name}: {reason}")
 
-    vendor = json.loads((ROOT / "references/vendor-sha256.json").read_text())
+    vendor = json.loads((ROOT / "references/vendor-sha256.json").read_text(encoding="utf-8"))
     notices = "notices/juce-8.0.15/"
     expected = dict(vendor)
-    for name, entry in json.loads((ROOT / notices / "sources.json").read_text()).items():
+    for name, entry in json.loads((ROOT / notices / "sources.json").read_text(encoding="utf-8")).items():
         expected[notices + name] = entry["sha256"]
     for path, digest in expected.items():
         if sha256((ROOT / path).read_bytes()).hexdigest() != digest:
@@ -122,9 +122,9 @@ def audit():
     tracked = set(git("ls-files", "third_party").decode().splitlines())
     if tracked != set(vendor):
         problems.append("Third-party file list differs from the reviewed manifest")
-    for record in json.loads((ROOT / "references/rom-manifest.json").read_text()):
+    for record in json.loads((ROOT / "references/rom-manifest.json").read_text(encoding="utf-8")):
         for file in ("src/catalog.h", "docs/installation.md"):
-            text = (ROOT / file).read_text()
+            text = (ROOT / file).read_text(encoding="utf-8")
             if record["filename"] not in text or record["sha256"] not in text:
                 problems.append(f"{file}: missing ROM identity {record['id']}")
     if problems:

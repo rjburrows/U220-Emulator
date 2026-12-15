@@ -75,6 +75,18 @@ class Packaging(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
             pkg.verify_juce_archive(archive, tree, baseline)
 
+    def test_packaged_document_links(self):
+        self.stage.mkdir()
+        pkg.documentation(self.stage, {})
+        docs = self.stage / "Documentation"
+        self.assertEqual((docs / "QuickStart.txt").read_bytes(), (self.stage / "README.txt").read_bytes())
+        for page in [*docs.glob("*.md"), *(docs / "docs").glob("*.md")]:
+            for url in pkg.re.findall(r"\]\(([^)]+)\)", page.read_text(encoding="utf-8")):
+                if url.startswith("https://"):
+                    continue
+                target = (page.parent / url.split("#")[0]).resolve()
+                self.assertTrue(target.exists() and docs in target.parents, (page, url))
+
     def test_installer_identity(self):
         recipe = (pkg.REPO / "packaging/windows/U220Emulator.iss").read_text()
         self.assertIn("AppId={{B95D1747-9FF2-46ED-AFC8-728B648B89A2}", recipe)

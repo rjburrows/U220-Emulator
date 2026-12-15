@@ -176,12 +176,20 @@ def documentation(stage, report):
         dest = docs / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / name, dest)
+    # Preserve relative links to notices and implementation references outside docs.
+    linked = run("git", "ls-files", "third_party/*.md", "third_party/*.txt",
+                 "references/*.json", "cmake/*.cmake", "src/pcm_cards.cpp", "CONTRIBUTING.md", cwd=REPO)
+    for name in linked.splitlines():
+        dest = docs / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / name, dest)
     licenses.mkdir()
     shutil.copyfile(REPO / "LICENSE", licenses / "U220-LICENSE.txt")
     for name in ("THIRD_PARTY.md", "README.md", "LICENSE", "SECURITY.md"):
         shutil.copyfile(REPO / name, docs / name)
     shutil.copyfile(REPO / "packaging/README.txt", stage / "README.txt")
-    shutil.copyfile(stage / "README.txt", docs / "README.txt")
+    shutil.copyfile(REPO / "README.txt", docs / "README.txt")
+    shutil.copyfile(stage / "README.txt", docs / "QuickStart.txt")
     (docs / "Installation.md").write_text(
         "See [installation and removal](docs/installation.md) and [licenses](docs/licensing.md).\n",
         encoding="utf-8")

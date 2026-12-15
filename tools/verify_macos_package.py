@@ -44,7 +44,7 @@ def verify(folder):
         require(len(entries) == len(expected), "Duplicate manual ZIP entry")
         expected.pop("SHA256SUMS.txt")
         require(expected == read_manifest(archive.read(pkg.stem + "/SHA256SUMS.txt")), "Internal checksums differ")
-        require(expected.pop("README.txt") == expected["Documentation/README.txt"], "Instructions differ")
+        require(expected.pop("README.txt") == expected["Documentation/QuickStart.txt"], "Instructions differ")
     with tempfile.TemporaryDirectory() as tmp:
         expanded = Path(tmp) / "expanded"
         subprocess.run(["pkgutil", "--expand-full", pkg, expanded], check=True)

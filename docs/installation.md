@@ -47,11 +47,13 @@ Choose the folder under Config. Only verified installed revisions appear. If the
 
 For factory sounds, set the firmware receive ID to match your own dump. Choose SysEx → Load .syx, leave safe pacing on and wait for completion. Confirm the expected patch, timbres and rhythm setup before saving. [Using defaults](session-persistence.md) · [Troubleshooting](user-guide.md#troubleshooting)
 
-## Planned preview packages
+## Preview packages
 
-Quit your DAW before updating. Back up existing files and avoid installing duplicate instrument copies.
+The 0.0.41 macOS installer was tested locally on Apple Silicon. Quit the standalone app and all DAWs before installing.
+
+**Moving from a manual Mac installation** — Check the three user locations above. Move any existing U-220 bundles into a backup folder outside the plug-in folders first. The system-wide installer leaves those copies in place, which can cause a DAW to load an older version. Keep your settings, ROMs and saved states. If you already have a system-wide installation, back it up before upgrading. In-place upgrades still need testing.
 
 - **macOS universal** — Customize selects the application in `/Applications`, AU in `/Library/Audio/Plug-Ins/Components` and VST3 in `/Library/Audio/Plug-Ins/VST3`. Documentation goes in `/Library/Application Support/U220Emulator`. For manual ZIPs use the user locations above instead. To uninstall remove the selected U-220 bundles and documentation.
-- **Windows x64** — Select standalone and/or VST3. The default shared location is `C:\Program Files\Common Files\VST3`. For a manual copy keep the entire `U-220 Emulator.vst3` directory together. Rescan in your DAW. Remove a setup installation using Installed apps, or remove only the manually copied files.
+- **Windows x64 (planned, unverified)** — Select standalone and/or VST3. The default shared location is `C:\Program Files\Common Files\VST3`. For a manual copy keep the entire `U-220 Emulator.vst3` directory together. Rescan in your DAW. Remove a setup installation using Installed apps, or remove only the manually copied files.
 
 Preserve your ROM library, saved sounds and configuration. The preview recipes produce unsigned installers. No public downloads are available yet.

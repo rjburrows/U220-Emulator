@@ -2,7 +2,7 @@
 
 The public repository name is `U220-Emulator`. Preserve that capitalization in release links and clone instructions.
 
-No installers, hosted jobs or public downloads are provided by this source preview. [Local build](testing.md) and [manual installation](installation.md) are available.
+A local preview PKG and manual ZIP were validated. The manual workflow has yet to run on GitHub. No public downloads are available. [Local build](testing.md) and [manual installation](installation.md) are available.
 
 Before packaging, select a reviewed commit, verify a fresh complete clone, run the source audit and repeat public tests without private media. Record the commit, platform, architectures, deployment target, compiler, JUCE revision, CMake options and file checksums. Verify output independently of installed copies. A successful rebuild establishes a working recipe. Binary identity requires a separate comparison.
 

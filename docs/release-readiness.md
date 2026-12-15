@@ -1,6 +1,6 @@
 # U-220 experimental preview checklist
 
-**0.0.41 · local source preparation · 14 December 2026**
+**0.0.41 · local source preparation · 15 December 2026**
 
 This is a local review record. No public distribution or installer is authorized by this checklist. The build tested here uses the source at `d802edb`. Later documentation, notices and audit tooling do not change the executable.
 
@@ -28,7 +28,7 @@ This is a local review record. No public distribution or installer is authorized
 ## Before any public binary release
 
 1. Recheck the exact commit, notice inventory, platform-specific components and corresponding source. Verify all extracted archive contents and the private reporting route. The [source audit](testing.md#source-archive-check) is one safeguard.
-2. Complete [platform packaging](packaging.md), then review hosted builds, architecture coverage, checksums, signing disclosure and installation on clean machines. Intel and Windows are unverified.
+2. Validate [Windows packaging](packaging.md), then review hosted builds, architecture coverage, checksums, signing disclosure and installation on clean machines. Intel and Windows are unverified.
 3. Run [manual acceptance](development-plan.txt) in Logic Pro and a VST3 DAW. Cover fresh insertion, paused clicks, project recall, multi-output routing, real IAC and physical MIDI, both card slots, factory banks and rhythm voice sharing. Retest all firmware revisions. Record performance at practical buffer sizes.
 4. Review open issues and known limitations. Choose the release number and obtain explicit approval before publication.
 
@@ -36,4 +36,10 @@ This is a local review record. No public distribution or installer is authorized
 
 The [universal preflight](packaging.md#universal-macos-preflight) used checkout `8db0aad` with no private test media. All three 0.0.41 bundles passed inventory, identity, library and minimum OS checks for arm64 and x86_64 targeting 11.0. Ad hoc signatures on temporary copies verified. Six public tests passed natively on Apple Silicon. A one-off diagnostic also ran six tests under Rosetta. Translation is outside the release requirements. Two private CTest cases skipped as expected. The translated editor run logged macOS view-bridge connection errors but returned success. Repeat in a real DAW.
 
-The direct AU factory probe initialized three outputs and closed on both slices. The VST3 test host enabled Direct 2. Native Intel hardware, macOS 11 runtime, Windows, installer behavior and signing for distribution remain outstanding.
+The direct AU factory probe initialized three outputs and closed on both slices. The VST3 test host enabled Direct 2. Native Intel hardware, macOS 11 runtime, Windows and signing for distribution remain outstanding.
+
+## Local installer acceptance — 15 December 2026
+
+The user confirmed the macOS installation from commit `8b4da84`. The system-wide app, AU and VST3 report 0.0.41. All three contain both architectures and passed strict signature verification. No duplicates were found at the corresponding user paths. The installed build record matches the local preview commit. See the [draft notes](preview-notes.md).
+
+Retest freshly generated packages before publication. The installed preview has some links to third-party notices that require opening the matching source ZIP. Subsequent packaging includes those files directly. This review covers the notice inventory and source provenance. Platform-specific distribution terms and dependency source availability still require a final check.

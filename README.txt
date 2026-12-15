@@ -246,4 +246,4 @@ returns and the patch name survives reboot.
 
 See docs/development-plan.txt for the service-test results and outstanding
 release checks, including hardware card diagnostics.
-Public installer packaging and notarization are deferred.
+The universal macOS preview installer was tested locally. Public distribution and notarization remain pending.

@@ -10,7 +10,7 @@ This preview is intended for personal exploration and demonstration. Roland Corp
 
 ## Availability
 
-The universal macOS build includes native Apple Silicon and Intel code in each format (Standalone, Audio Unit and VST3). This source preview has no public installer. Intel and Windows builds are unverified. [Build and install locally](docs/installation.md) or review the [remaining limitations](docs/known-limitations.md).
+The universal macOS build includes native Apple Silicon and Intel code in each format (Standalone, Audio Unit and VST3). The [experimental preview](docs/preview-notes.md) was installed locally on Apple Silicon. Native Intel hardware and Windows x64 validation are pending. There are no public downloads yet. [Build and install locally](docs/installation.md) or review the [remaining limitations](docs/known-limitations.md).
 
 ## First sound
 
