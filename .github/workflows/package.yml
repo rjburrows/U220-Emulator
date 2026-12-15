@@ -38,6 +38,7 @@ jobs:
         if: runner.os == 'macOS'
         run: >-
           cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release
+          -DU220_BUILD_PLUGIN=ON
           -DU220_JUCE_SOURCE_DIR="${{ github.workspace }}/JUCE"
           -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
           '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
@@ -45,6 +46,7 @@ jobs:
         if: runner.os == 'Windows'
         run: >-
           cmake -S . -B build/release -G "Visual Studio 17 2022" -A x64
+          -DU220_BUILD_PLUGIN=ON
           -DU220_JUCE_SOURCE_DIR="${{ github.workspace }}/JUCE"
           -DU220_STATIC_MSVC_RUNTIME=ON
       - name: Build
