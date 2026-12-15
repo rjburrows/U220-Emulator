@@ -2,14 +2,14 @@
 
 #include <future>
 #include "NativeSession.h"
-#include "StateCodec.h"
+#include "UserDefault.h"
 #include "NativeSysexPorts.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
 class Processor final : public juce::AudioProcessor {
     WorkerSignal idleWake; // Outlives both producers.
 public:
-    explicit Processor(juce::File romDefaults = {});
+    explicit Processor(juce::File romDefaults = {}, std::shared_ptr<MidiTransferBackend> backend = {});
     const juce::String getName() const override { return "U-220 Emulator"; }
     ~Processor() override;
     void prepareToPlay(double rate, int maximumBlockSize) override;
@@ -32,7 +32,7 @@ public:
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return "Prototype"; }
+    const juce::String getProgramName(int) override { return getName(); }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock&) override;
@@ -40,6 +40,16 @@ public:
     void restoreState(const void*, int, const juce::String& fileName);
     void selectFirmware(const juce::String& path, unsigned revision);
     void initializeBlank();
+    enum class DefaultAction { save, enable, disable, restore, clear };
+    u220::startup::DefaultInfo defaultInfo(unsigned rev) const;
+    juce::String changeDefault(DefaultAction, unsigned rev, bool confirmed = false,
+                               const u220::startup::DefaultInfo* expected = nullptr);
+    bool defaultChanged(unsigned rev, const u220::startup::DefaultInfo&) const;
+    bool transferBusy() const noexcept {
+        return sysexPorts.inputInFlight() || settling.load(std::memory_order_acquire);
+    }
+    bool resumeOnLaunch() const;
+    bool setResumeOnLaunch(bool);
     void warmBoot();
     std::pair<juce::String, unsigned> configuredRoms();
     struct FirmwareScan {
@@ -59,6 +69,8 @@ public:
 
 private:
     friend struct RestoreTestAccess;
+    const juce::File settingsPath;
+    bool skipInitialResume = false;
     struct RenderBlock {
         float* left = nullptr;
         float* right = nullptr;
@@ -66,6 +78,7 @@ private:
         int offset = 0;
     };
 
+    SavedSound soundFromSnapshot(const SoundSnapshot&) const;
     void processAudioBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&, std::int64_t* lockWait);
     void beginAudioBlock() noexcept;
     void deliverDueSysex() noexcept;
@@ -100,12 +113,16 @@ private:
     void bootFromConfig(const juce::String&, unsigned, std::unique_ptr<u110::RomInspection> = {});
     std::atomic<bool> standaloneStarting{true};
     std::atomic<bool> hostRateSupported{true};
-    static constexpr int maxIdleSliceFrames = 64;
+    static constexpr int maxIdleSliceFrames = 32;
     static int idleSliceSize(int hostFrames) noexcept;
     int idleSliceFrames = maxIdleSliceFrames;
     double hostRate = 48000;
     int auditionRemaining = -1;
     int sysexRemaining = 0;
+    // The firmware owner alone counts samples. Config only reads the gate.
+    std::atomic<bool> settling{false};
+    int quietFrames = 0;
+    void updateTransferGate(int samples) noexcept;
     enum class MidiRecovery { none, waitForQueue, releasing };
     MidiRecovery midiRecovery = MidiRecovery::none;
     // Zero marks the interval while the audio thread replaces the live trim.

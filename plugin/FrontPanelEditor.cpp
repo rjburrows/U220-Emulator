@@ -59,6 +59,11 @@ public:
     explicit PanelKey(const juce::String& name) : Button(name) {}
     std::function<void()> onCommandClick;
 
+    void cancelGesture() {
+        gesture = Gesture::none;
+        if (isDown()) setState(buttonNormal);
+    }
+
     void setLatched(bool held) {
         if (latched == held) return;
         latched = held;
@@ -78,6 +83,8 @@ public:
 
     void mouseDown(const juce::MouseEvent& event) override {
         if (!isEnabled() || !event.mods.isLeftButtonDown()) return;
+        // A host may detach the view before the previous mouse-up arrives.
+        cancelGesture();
         gesture = event.mods.isCommandDown() ? Gesture::command : Gesture::press;
         if (gesture == Gesture::press) setState(buttonDown);
     }
@@ -221,6 +228,9 @@ public:
         stopTimer();
         clearPanelInput();
         settings.close();
+    }
+    void visibilityChanged() override {
+        if (!isShowing()) clearPanelInput();
     }
     bool keyPressed(const juce::KeyPress& key) override {
         if (key != juce::KeyPress::escapeKey || !latchedKey) return false;
@@ -452,6 +462,8 @@ private:
     void clearPanelInput() {
         releaseLatchedKey();
         pressedKeys = 0;
+        for (auto& key : keys)
+            if (key) key->cancelGesture();
         processor.session.clearPanelButtons();
     }
 
@@ -475,6 +487,7 @@ private:
         const int controls = loaded | (busy << 1) | (fault << 2) | (settings.isChoosing() << 3);
         if (controls != previousControls) {
             previousControls = controls;
+            if (!loaded || fault) clearPanelInput();
             for (auto& key : keys)
                 key->setEnabled(loaded && !fault);
             audition.setEnabled(loaded && !busy && !fault);

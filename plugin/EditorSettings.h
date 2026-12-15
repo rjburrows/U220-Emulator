@@ -21,8 +21,13 @@ public:
 private:
     void chooseCard(unsigned slot);
     void changeCard(unsigned slot, const juce::File&);
+    static void place(juce::Component&, juce::Component&, const char*, juce::Rectangle<int>);
+    static void heading(juce::Label&, const juce::String&);
     void bindLabels();
     void bindConfig();
+    void bindDefaults();
+    void refreshDefaults(unsigned revision);
+    void defaultAction(Processor::DefaultAction);
     void bindSysEx();
     void bindTools();
     void updateConfig(bool busy);
@@ -52,15 +57,26 @@ private:
         bool loaded, fault, direct1, direct2;
         int firmware;
         unsigned recoveries;
-        std::uint64_t received, sent, filePackets;
+        std::uint64_t received, submitted, sent, filePackets;
         std::size_t captureBytes;
         std::optional<u220::EngineFault> faultDetails;
+        juce::String defaultError;
+        bool transferring;
         bool operator==(const Diagnostics&) const = default;
     };
 
     class CardMenuButton final : public juce::TextButton {
         void paintButton(juce::Graphics&, bool hovered, bool pressed) override;
     };
+    juce::Label defaultHeading, defaultSummary;
+    juce::TextButton saveDefault{"Save Current State as Default"}, restoreDefault{"Restore User Default"},
+        clearDefault{"Clear Default"};
+    juce::ComboBox startupMode, standaloneMode;
+    unsigned diagnosticRevision = UINT_MAX;
+    u220::startup::DefaultInfo diagnosticDefault;
+    double nextDefaultCheck = 0;
+    unsigned defaultRevision = UINT_MAX;
+    u220::startup::DefaultInfo defaultState;
     juce::Label cardHeading;
     std::array<CardMenuButton, u220::pcmCardSlotCount> cardButtons;
     u220::PcmCardSlots displayedCards;

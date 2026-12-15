@@ -1,0 +1,48 @@
+Startup defaults
+
+To prepare a starting bank, load your factory SysEx in Standalone and wait
+for the transfer to finish. Check the rhythm setup and voice reserves, write
+any patch edits you want to keep, then select the starting patch and volume.
+Choose Config > Save Current State as Default. This enables User Default State
+for that firmware revision in Standalone, AU and VST3. You can also save from
+a plug-in. Replacing a saved default requires confirmation.
+
+Each new instance gets its own copy. Changes in one instance do not update
+the default automatically. A DAW project or host preset takes precedence,
+even if the host supplies it while the default is loading. Plug-ins have no
+general session file picker.
+
+Standalone normally resumes the last session when available. Select
+On launch: Use startup default in Config to start fresh on every launch.
+You can still open a saved state explicitly.
+
+In Config, choose Initialised Memory (Acoust Piano) to keep the saved copy
+but stop loading it automatically. Restore User Default replaces the current
+instance's sound after confirmation, even when automatic loading is off.
+Clear Default deletes this revision's saved copy after confirmation and
+leaves running instances alone. Cold boot always initializes blank memory.
+
+The snapshot holds sound SRAM (including patches, timbres, rhythm and
+stored MIDI settings), selected patch, volume and references to PCM cards.
+Keep the external images available. ROMs, live notes, host routing, direct
+MIDI port choices and zoom are outside the snapshot. Defaults are private
+files under Defaults beside rom-location.xml. Do not distribute them.
+
+Look for Loaded User Default in the footer on successful startup. An invalid
+default falls back to initialized memory with a warning. Check the firmware
+revision and save a replacement from a known good instance.
+
+After sending SysEx, wait for the sender to finish. Save and Restore are
+unavailable while complete packets are queued, being submitted or settling.
+The emulator waits for UART drain, pacing and 120 ms of emulated processing followed by
+a current sound memory snapshot. This cannot detect future messages between
+widely spaced regions or prove that the firmware accepted every parameter.
+Check the instrument before saving. Tools > Diagnostics shows processing
+and default file errors.
+
+Config checks for other instances' changes while open. If the saved copy
+changed during confirmation, review the new selection and try again.
+Existing mode-byte defaults remain readable. Saving or changing the startup
+mode writes a versioned file with SHA-256 covering the selection, metadata
+and sound data. Earlier builds cannot read this new format. Keep the original
+file if you intend to roll back. DAW project and session formats are unchanged.

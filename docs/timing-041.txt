@@ -32,3 +32,25 @@ individual blocks still exceeded the deadline. All 16-instance restart and
 playback p99 times exceeded their respective budgets.
 
 Run with u220_shell_test --timing-matrix /path/to/roms.
+
+14 December 2026 follow-up, firmware 1.02, same sequential harness.
+Two runs per binary. Each entry is p99 in microseconds, rounded. Each
+pair shows the first and second run. The second pair of binaries ran
+back to back. Other machine activity was uncontrolled.
+
+Build     Instances Frames    Lock       Restart       Playback
+Previous      1       32      92/71       386/513        99/244
+Revised       1       32      86/459      295/773       120/592
+Previous      1       64     107/84       434/1586      205/400
+Revised       1       64      30/37       476/370       183/270
+Previous      8       32      41/72       884/1271      692/1236
+Revised       8       32      38/55      1318/1270     1181/923
+Previous      8       64      37/8236    1616/29694     919/4635
+Revised       8       64      29/42      1764/2828     2292/2011
+
+Shorter firmware slices limit work per acquisition. They do not bound
+scheduler delays. The revised binary still showed individual lock waits
+up to 14 ms. Both eight-instance playback runs exceeded each block budget
+(667 and 1333 microseconds). These tests establish no consistent overall
+speedup or safe Logic track count. Measure real projects at larger buffers
+before relying on a specific instance count.

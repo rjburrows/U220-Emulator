@@ -62,3 +62,5 @@ DerivedData/
 *.pem
 *.key
 *.mobileprovision
+
+*.defaultstate

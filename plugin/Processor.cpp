@@ -1,7 +1,7 @@
 #include "Processor.h"
 #include "StartupSettings.h"
 using BootReason = NativeSession::BootReason;
-Processor::Processor(juce::File romDefaults)
+Processor::Processor(juce::File romDefaults, std::shared_ptr<MidiTransferBackend> backend)
     : AudioProcessor(BusesProperties()
                          .withOutput("Mix", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Direct 1", juce::AudioChannelSet::stereo(), false)
@@ -15,7 +15,8 @@ Processor::Processor(juce::File romDefaults)
                      u220::startup::writeRoms(romDefaults, juce::String(roms.directory), roms.revision);
           },
           &idleWake),
-      sysexPorts({}, &idleWake) {
+      sysexPorts(std::move(backend), &idleWake), settingsPath(romDefaults) {
+    skipInitialResume = wrapperType == wrapperType_Standalone && !resumeOnLaunch();
     if (const auto defaults = u220::startup::readRoms(romDefaults))
         startupDefaultGeneration = submitBoot(
             {BootReason::startupDefault, defaults->folder.toStdString(), defaults->revision, {}, gain.load()});

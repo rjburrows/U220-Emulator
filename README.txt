@@ -60,7 +60,7 @@ tone. Keep the edit through the firmware's Data > Write > Timbre command.
 Card changes leave the running firmware and current sound memory in place.
 
 DAW projects and Standalone sessions store both slots' paths and image
-fingerprints. New plug-in instances start with empty slots. A missing or
+fingerprints. Fresh instances have empty slots unless a default supplies cards. A missing or
 changed image shows as unavailable, and the other slot can still load. Use
 Insert PCM card to select the image again. Card dumps remain external.
 
@@ -68,8 +68,16 @@ Session memory
 
 Config loads a candidate on a worker and keeps the active engine if loading fails.
 A ROM folder and firmware selected successfully in Config become the defaults
-for new instances. Fresh AU and VST3 instances boot the firmware-initialized
-Acoust Piano state using those ROMs. Reopening a DAW project restores the
+for new instances. Fresh AU and VST3 instances use initialized Acoust Piano
+memory unless you choose Config > Save Current State as Default. This saves
+a shared starting sound for the current firmware. Standalone resumes its last
+session unless you select On launch: Use startup default. See
+docs/startup-defaults.txt for setup, restore and reset instructions.
+After SysEx, wait for the sender to finish and Save to become available.
+New saves protect the complete default with SHA-256. Existing defaults load
+unchanged until saved or switched. Update all formats together because
+earlier builds cannot open the new default format.
+Reopening a DAW project restores the
 project's own sound state and ROM selection. After a successful project restore,
 the AU and VST3 footer shows U220 Ready | Firmware and sound ROMs Running |
 Loaded Previous state. If the saved ROM location is missing, Config can
@@ -103,8 +111,9 @@ SysEx also provides live firmware transfers via host MIDI, selected MIDI ports,
 and .SYX files, plus capture/export of firmware output. A capture with dropped data is
 marked incomplete and export requires confirmation to save the captured prefix. To play a SysEx region
 in Logic Pro, send it from an External MIDI track over an IAC bus and select
-that bus under SysEx MIDI In inside the U-220 AU. Keep notes and CCs on the
-Software Instrument track. See “Logic Pro AU playback through IAC” in
+that bus under SysEx MIDI In inside the U-220 AU. Selecting a direct input
+replaces AU host SysEx until you select None. File imports remain available.
+Keep notes and CCs on the Software Instrument track. See “Logic Pro AU playback through IAC” in
 docs/native-sysex-and-zoom.txt for the setup. Config > Zoom offers 75%–250%
 in 25% steps.
 
@@ -133,6 +142,11 @@ relink, idle handoff and paused-panel checks. Clear U220_TEST_ROM_DIR to
 return to the public test configuration.
 The audio probe is available as build/u220_audio_probe ROM_FOLDER NEW_WAV_FILE.
 
+Keep a clean JUCE 8.0.15 checkout at a persistent location outside this
+repository. Set U220_JUCE_SOURCE_DIR in the environment for new build trees
+or pass it explicitly as below. When changing JUCE paths use a new build
+directory so nested CMake caches do not retain the old checkout.
+
 Build all three macOS variants together (AU, VST3 and Standalone):
   cmake -S . -B build-plugin -DU220_BUILD_PLUGIN=ON \
     -DU220_JUCE_SOURCE_DIR=/path/to/JUCE-8.0.15 -DCMAKE_BUILD_TYPE=Release
@@ -140,6 +154,7 @@ Build all three macOS variants together (AU, VST3 and Standalone):
 
 For state recovery, paused-host firmware and callback timing on firmware 1.02:
   build-plugin/plugin/u220_shell_test --startup /path/to/roms
+  build-plugin/plugin/u220_shell_test --user-defaults /path/to/roms
   build-plugin/plugin/u220_shell_test --idle-service /path/to/roms
   build-plugin/plugin/u220_shell_test --handoff-timing /path/to/roms
 
@@ -160,10 +175,15 @@ Version 0.0.41 splits audio, firmware configuration and session persistence
 into separate processor files. See docs/threading.txt for worker ownership.
 The editor, SysEx queues and restore cleanup reduce repeated work and memory
 retention. Tools reports whether a fault occurred in idle or host rendering.
-Submitted counts successful MIDI submissions. Check the receiving instrument
+Submitted counts frames queued to firmware. Sent to MIDI Out counts outbound frames. Check the receiving instrument
 before assuming the data was applied.
 
-Local 0.0.41 checks passed all ten registered tests with firmware 1.02,
+With U220_TEST_ROM_DIR configured, CTest exercises simulated direct input
+and AU host echoes. Optionally set U220_TEST_SYSEX_MIDI to an external
+MIDI file with the ten-message Roland U-220-Bulk track for firmware readback.
+Keep all private test data outside the repository.
+
+Earlier 0.0.41 checks passed all ten registered tests with firmware 1.02,
 the factory bank test including Power Brass, and installed VST3 save/reopen
 and discrete routing. Logic Pro 13.0.1 showed 0.0.41 as compatible. Standalone
 reopened with SN-U110-08 and -09. Live CoreMIDI and interactive Logic project

@@ -1,4 +1,6 @@
+#include "BootPolicy.h"
 #include "NativeSession.h"
+#include "UserDefault.h"
 #include <algorithm>
 #include <chrono>
 #include <juce_core/juce_core.h>
@@ -7,35 +9,14 @@ namespace {
 using BootReason = NativeSession::BootReason;
 using RomPreference = NativeSession::RomPreference;
 
-struct BootPolicy {
-    bool restore = false;
-    bool useSavedCards = false;
-    RomPreference preference = RomPreference::unchanged;
-};
-
-constexpr BootPolicy bootPolicy(BootReason reason) noexcept {
-    switch (reason) {
-    case BootReason::startupDefault:
-        return {false, true};
-    case BootReason::projectRestore:
-    case BootReason::stateFile:
-        return {true, true};
-    case BootReason::standaloneResume:
-        return {true, true, RomPreference::ifMissing};
-    case BootReason::relink:
-        return {true, true, RomPreference::replace};
-    case BootReason::config:
-        return {false, false, RomPreference::replace};
-    case BootReason::cold:
-    case BootReason::warm:
-        return {};
-    }
-    return {};
-}
+using u220::startup::bootPolicy;
 
 std::string readyStatus(const NativeSession::RestoreSource& source, const u220::PcmCardSlots& slots) {
     std::string result = "U220 Ready | Firmware and sound ROMs Running";
-    if (const auto* file = std::get_if<NativeSession::RestoreFile>(&source)) {
+    if (const auto* defaults = std::get_if<NativeSession::DefaultStatus>(&source)) {
+        result += defaults->loaded ? " | Loaded User Default" : " | Initialised Memory";
+        if (defaults->rejected) result += " | User default invalid";
+    } else if (const auto* file = std::get_if<NativeSession::RestoreFile>(&source)) {
         result += " | Loaded Previous state from " + file->name;
     } else if (std::holds_alternative<NativeSession::RestoreProject>(source)) {
         result += " | Loaded Previous state";
@@ -172,9 +153,27 @@ struct NativeSession::PreparedBoot {
     std::unique_ptr<u220::Engine> engine;
 };
 
-NativeSession::PreparedBoot NativeSession::prepareBoot(BootRequest& request, u220::PcmCardSlots slots,
-                                                       const WorkerState& state, std::uint64_t ticket,
-                                                       std::uint64_t engineGeneration) {
+NativeSession::PreparedBoot NativeSession::prepareWithDefault(BootRequest& request, u220::PcmCardSlots slots,
+                                                              const WorkerState& state, std::uint64_t ticket,
+                                                              std::uint64_t engineGeneration) {
+    const auto initialGain = request.gain;
+    // Read on the firmware worker. A later project restore supersedes this
+    // ticket even if native startup has already begun.
+    if (!request.defaultPath.empty()) {
+        SavedSound sound;
+        auto info = u220::startup::UserDefault(juce::File(juce::String(request.defaultPath)))
+                        .read(request.revision, sound);
+        const bool use = info.valid && info.enabled;
+        request.restoreSource = DefaultStatus{use, info.exists && !info.valid};
+        if (use) {
+            request.memory = std::move(sound.memory);
+            request.cards = std::move(sound.cards);
+            request.gain = sound.gain;
+        }
+    } else if (request.reason == BootReason::cold) {
+        request.restoreSource = DefaultStatus{false, false};
+    }
+    // Validate and consume the folder inspection once, even on retained boot failure.
     const auto cancelled = [&] { return generation.load(std::memory_order_relaxed) != ticket; };
     std::shared_ptr<const u220::NativeRoms> roms;
     if (request.reuseGeneration) {
@@ -190,13 +189,33 @@ NativeSession::PreparedBoot NativeSession::prepareBoot(BootRequest& request, u22
         message = "Running firmware...";
     }
 
-    const bool useRequestedCards = bootPolicy(request.reason).useSavedCards;
+    const bool useRequestedCards =
+        bootPolicy(request.reason).useSavedCards ||
+        (request.memory && std::holds_alternative<DefaultStatus>(request.restoreSource));
     if (useRequestedCards) slots = std::move(request.cards);
     auto images = u220::prepareCards(slots, useRequestedCards ? u220::CardImages{} : state.activeImages);
-    auto engine =
-        std::make_unique<u220::Engine>(roms, request.memory.get(), engineGeneration, request.gain,
-                                       u220::prepareCardMedia(*roms, slots, images, cardRevision + 1));
-    if (!(request.memory ? engine->bootRetained(cancelled) : engine->initializeBlank(cancelled))) {
+    const auto makeEngine = [&] {
+        return std::make_unique<u220::Engine>(
+            roms, request.memory.get(), engineGeneration, request.gain,
+            u220::prepareCardMedia(*roms, slots, images, cardRevision + 1));
+    };
+    auto engine = makeEngine();
+    bool ready = request.memory ? engine->bootRetained(cancelled) : engine->initializeBlank(cancelled);
+    if (cancelled()) return {};
+    if (!ready && request.memory && !request.defaultPath.empty() &&
+        request.reason != BootReason::userDefault && engine->view().fault.empty()) {
+        // Only a rejected automatic retained image permits blank initialization.
+        // Never reinterpret ROM, engine, card or manual restore errors as bad defaults.
+        engine.reset();
+        request.memory.reset();
+        request.gain = initialGain;
+        request.restoreSource = DefaultStatus{false, true};
+        slots = {};
+        images = {};
+        engine = makeEngine();
+        ready = engine->initializeBlank(cancelled);
+    }
+    if (!ready) {
         if (cancelled()) return {};
         const auto view = engine->view();
         const auto detail = view.fault.empty() ? "Expected firmware display did not appear" : view.fault;
@@ -309,7 +328,7 @@ void NativeSession::run() {
         const auto restoreFailure = fallbackTicket == ticket ? std::exchange(fallbackError, {}) : std::string{};
         std::string result;
         try {
-            auto boot = prepareBoot(*request, std::move(slots), state, ticket, engineGeneration);
+            auto boot = prepareWithDefault(*request, std::move(slots), state, ticket, engineGeneration);
             if (!boot.engine) continue;
             result = readyStatus(request->restoreSource, boot.slots);
             if (!restoreFailure.empty()) result += " | " + restoreFailure;

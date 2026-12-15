@@ -20,7 +20,7 @@ system. Ports start at None. Port selections are instance-local and are not
 part of project state. Ordinary notes and CCs use the host's instrument MIDI
 path, or the standalone app's performance MIDI input. If a DAW forwards
 complete SysEx events to its software instrument, the U-220 accepts them
-through the plug-in's host MIDI input. That path, the selected direct MIDI
+through the host MIDI input unless an AU direct input is selected. That path, the selected direct MIDI
 port, and Load .syx all feed the running firmware's MIDI UART. Use one input
 path per transfer. Use the U-220's setup and DATA / Bulk menus for firmware
 device settings and dump operations.
@@ -44,7 +44,7 @@ channels, then accepts new events. Tools counts these recoveries separately
 from an emulation fault.
 
 On macOS the output menu lists CoreMIDI destinations and active groups.
-Submitted counts frames accepted by CoreMIDI. The receiving device can still
+Sent to MIDI Out counts frames accepted by CoreMIDI. The receiving device can still
 reject a message, for example if its device ID differs. After a submission
 failure, reselect the output and send the complete dump again. A driver
 exception can close both ports and cancel file replay. Check the capture
@@ -72,6 +72,11 @@ External MIDI track and an IAC bus to reach the AU's direct SysEx input.
    and SysEx MIDI Out at None for a one-way dump. Select the bus again
    after reopening the project. Logic's track MIDI Input selector controls
    the host path, while the AU's SysEx MIDI In opens the direct port.
+   In the AU, a selected direct input takes exclusive priority for live SysEx,
+   even while reconnecting. The AU ignores duplicate or incomplete host SysEx
+   before validation. Select None to receive host SysEx again. This setting
+   leaves host channel messages, file imports, output and capture unchanged.
+   Standalone and VST3 still accept both routes. Use one sender per transfer.
 4. Keep notes and CCs on the Software Instrument track, on the appropriate
    U-220 part channels. If a MIDI file mixes a dump with performance data,
    move only the SysEx events to the External MIDI track. Preserve their
@@ -79,8 +84,9 @@ External MIDI track and an IAC bus to reach the AU's direct SysEx input.
 5. Enable SysEx receive on the U-220 and match the dump's device ID. Start
    playback before the first SysEx event. In Tools, check that the SysEx
    packets received count advances, then confirm the expected patch or
-   settings on the U-220. The count confirms receipt by the emulator, while
-   the patch or settings confirm acceptance by the firmware.
+   settings on the U-220. Received counts incoming frames. Submitted counts
+   frames accepted by the firmware MIDI queue. Sent to MIDI Out counts
+   outgoing packets only. Verify the actual patch to confirm application.
 
 For an existing .syx file, choose SysEx > Load .syx in the emulator. That
 feeds the firmware directly and requires no IAC bus. The U-220's direct
@@ -98,3 +104,5 @@ with no selected output, and generation invalidation. The three ROM revisions
 produce a native DT1 reply to a setup RQ1 and all emit 247 checksum-valid
 frames (33,398 bytes) from DATA / Bulk / All. Actual OS virtual and physical
 MIDI port round trips remain open.
+
+To reuse a bank after a successful transfer, see docs/startup-defaults.txt.

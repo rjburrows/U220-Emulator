@@ -7,6 +7,18 @@ int runStateCodecTests(){try{
  auto raw=encodeSound(source);SavedSound decoded;juce::String error;check(decodeSound(raw.getData(),int(raw.getSize()),decoded,error),"valid state");check(decoded.folder==source.folder && decoded.revision==1 && decoded.gain==source.gain && *decoded.memory==*ram,"exact sound payload roundtrip");
  auto original=juce::AudioProcessor::getXmlFromBinary(raw.getData(),int(raw.getSize()));
  auto rejects=[&](juce::XmlElement xml,const char* why){juce::MemoryBlock bytes;juce::AudioProcessor::copyXmlToBinary(xml,bytes);auto before=decoded.memory;check(!decodeSound(bytes.getData(),int(bytes.getSize()),decoded,error),why);check(decoded.memory==before,"reject leaves destination unchanged");};
+ for (auto name : {"schema", "revision", "ramBytes"}) {
+     auto xml = *original;
+     xml.setAttribute(name, xml.getStringAttribute(name) + "x");
+     rejects(xml, "reject numeric prefixes with trailing text");
+ }
+ {
+     auto xml = *original;
+     auto* node = &xml;
+     for (int depth = 0; depth < 16; ++depth) node = node->createNewChildElement("unexpected");
+     rejects(xml, "reject deep markup before decoding");
+     check(error.contains("markup"), "bounded markup preflight");
+ }
  {auto xml=*original;xml.setAttribute("schema",4);rejects(xml,"future schema");}
  {auto xml=*original;xml.setAttribute("revision",3);rejects(xml,"invalid firmware revision");}
  {auto xml=*original;xml.setAttribute("revision",2);rejects(xml,"firmware hash/revision mismatch");}

@@ -252,7 +252,9 @@ void runNativeSysexTest(const char* romFolder, const char* factoryCapture) {
     auto backend = std::make_shared<Backend>();
     NativeSysexPorts ports(backend);
     ports.audioGeneration(1);
+    check(!ports.directInputSelected(), "host input available by default");
     ports.configure("software-in", "software-out");
+    check(ports.directInputSelected(), "direct selection visible before worker opens port");
     waitFor(
         [&] {
             const auto v = ports.view();
@@ -496,4 +498,205 @@ void runNativeSysexTest(const char* romFolder, const char* factoryCapture) {
         std::cout << "PASS: regular SysEx file replay loads factory P-49 Endymion\n";
     }
     std::cout << "PASS: bounded SysEx input/output, generation reset and firmware capture\n";
+}
+
+namespace {
+using Wrapper = juce::AudioProcessor;
+using Frames = std::vector<Bytes>;
+
+Frames readRecordedTrack(const char* path) {
+    juce::FileInputStream stream{juce::File(juce::String::fromUTF8(path))};
+    juce::MidiFile file;
+    check(stream.openedOk() && file.readFrom(stream), "read private MIDI fixture");
+    Frames frames;
+    for (int i = 0; i < file.getNumTracks(); ++i) {
+        const auto& track = *file.getTrack(i);
+        bool selected = false;
+        for (auto* event : track)
+            if (event->message.isTrackNameEvent())
+                selected = event->message.getTextFromTextMetaEvent() == "Roland U-220-Bulk";
+        if (!selected) continue;
+        for (auto* event : track) {
+            const auto& m = event->message;
+            if (!m.isSysEx()) continue;
+            const auto& frame = frames.emplace_back(m.getRawData(), m.getRawData() + m.getRawDataSize());
+            check(frame.size() >= 11 && u220::sysex::validFrame(frame.data(), frame.size()) &&
+                  frame[1] == 0x41 && frame[3] == 0x2b && frame[4] == 0x12, "U-220 DT1 framing");
+            unsigned sum = 0;
+            for (size_t j = 5; j + 1 < frame.size(); ++j) sum += frame[j];
+            check(sum % 128 == 0, "recorded DT1 checksum");
+        }
+    }
+    check(frames.size() == 10, "expected ten recorded U-220 frames");
+    return frames;
+}
+
+void injectDirect(Backend& backend, const Bytes& frame) {
+    Sysex7Assembler input;
+    unsigned complete = 0;
+    check(u220::sysex::encodePackets(frame.data(), frame.size(), 0, [&](auto words) {
+        auto result = input.push((words[0] >> 20) & 15, (words[0] >> 16) & 15, words[0], words[1]);
+        if (result == Sysex7Assembler::Result::complete) {
+            check(input.size() == frame.size() && std::equal(frame.begin(), frame.end(), input.bytes()),
+                  "lossless SysEx7 assembly");
+            backend.receive(Bytes(input.bytes(), input.bytes() + input.size()));
+            ++complete;
+        }
+        return result != Sysex7Assembler::Result::invalid;
+    }) && complete == 1, "one direct frame per message");
+}
+
+Bytes readRequest(const Bytes& patch) {
+    const auto length = patch.size() - 10;
+    Bytes rq{0xf0, 0x41, patch[2], 0x2b, 0x11, patch[5], patch[6], patch[7], 0,
+             std::uint8_t(length / 128), std::uint8_t(length % 128)};
+    unsigned sum = 0;
+    for (size_t j = 5; j < rq.size(); ++j) sum += rq[j];
+    rq.push_back((128 - sum % 128) % 128);
+    rq.push_back(0xf7);
+    return rq;
+}
+
+// Independent UART-only reference. Some DT1 fields need not echo verbatim.
+Frames firmwareReference(const char* folder, const Frames& frames) {
+    u220::Engine engine(u220::prepareRoms(folder, 2));
+    check(engine.initializeBlank(), "boot reference firmware");
+    const auto send = [&](const Bytes& bytes) {
+        check(engine.midi(bytes.data(), bytes.size()) && engine.runMilliseconds(300), "reference UART");
+        Bytes result;
+        std::uint8_t byte;
+        while (engine.takeMidiOut(byte))
+            if (byte < 0xf8) result.push_back(byte);
+        return result;
+    };
+    auto initial = send(readRequest(frames.front()));
+    for (const auto& frame : frames) send(frame);
+    Frames replies;
+    for (const auto& frame : frames) {
+        auto reply = send(readRequest(frame));
+        std::cout << "address " << int(frame[5]) << "/" << int(frame[6]) << "/" << int(frame[7])
+                  << " bytes " << reply.size() << " exact " << (reply == frame) << std::endl;
+        check(reply.size() == frame.size() && u220::sysex::validFrame(reply.data(), reply.size()) &&
+              std::equal(frame.begin(), frame.begin() + 8, reply.begin()), "reference DT1 reply");
+        if (replies.size() >= 2) check(reply == frame, "recorded timbre and parameter readback");
+        replies.push_back(reply);
+    }
+    check(initial != replies.front() && replies.front().size() == frames.front().size() &&
+          std::equal(frames.front().begin(), frames.front().begin() + 32, replies.front().begin()),
+          "reference patch changed to recorded name");
+    return replies;
+}
+
+void checkRoute(const char* folder, Wrapper::WrapperType wrapper, bool safe, const Frames& frames, const Frames& reference) {
+    auto backend = std::make_shared<Backend>();
+    Wrapper::setTypeOfNextNewPlugin(wrapper);
+    Processor processor({}, backend);
+    Wrapper::setTypeOfNextNewPlugin(Wrapper::wrapperType_Undefined);
+    processor.prepareToPlay(48000, 256);
+    processor.selectFirmware(folder, 2);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (processor.session.busy && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    check(!processor.session.busy, "firmware boot");
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    const auto render = [&](int blocks) {
+        for (int i = 0; i < blocks; ++i) processor.processBlock(audio, midi);
+        check(!processor.session.fault && !processor.midiRecoveries, "healthy MIDI path");
+    };
+    render(1);
+    auto& ports = processor.sysexPorts;
+    ports.setSafePacing(safe);
+    ports.configure("virtual-in", "virtual-out");
+    waitFor([&] { return ports.view().inputOpen && ports.view().outputOpen; }, "open ports");
+    const auto host = [&](const Bytes& bytes) { midi.addEvent(bytes.data(), int(bytes.size()), 0); };
+    const bool au = wrapper == Wrapper::wrapperType_AudioUnit;
+    for (const auto& frame : frames) {
+        injectDirect(*backend, frame);
+        if (au) {
+            midi.addEvent(frame.data(), 4, 0);
+            host(frame);
+            host(frame);
+        }
+    }
+    waitFor([&] { return ports.view().received == frames.size(); }, "all direct frames received");
+    if (au) {
+        for (int i = 0; i < 513; ++i) host(frames.front());
+    } else {
+        host(request);
+    }
+    check(processor.transferBusy(), "direct input closes snapshot gate");
+    render(1);
+    check(processor.transferBusy(), "UART submission is not firmware completion");
+    render(449);
+    check(!processor.transferBusy(), "direct transfer settles after firmware service");
+    const auto expected = frames.size() + (au ? 0 : 1);
+    check(ports.view().received == expected && ports.view().submitted == expected &&
+          !ports.view().inputError, "direct and host routing counts");
+    if (frames.size() == 1) {
+        waitFor([&] { return backend->output().size() == expected; }, "native replies");
+        check(ports.capture().size() == 26 * expected, "firmware capture contains exactly the replies");
+    } else {
+        for (size_t i = 0; i < frames.size(); ++i) {
+            const auto count = backend->output().size();
+            injectDirect(*backend, readRequest(frames[i]));
+            waitFor([&] { return ports.hasPendingInput(); }, "readback queued");
+            render(100);
+            waitFor([&] { return backend->output().size() > count; }, "native reply");
+            check(backend->output().back() == reference[i], "readback matches isolated UART");
+        }
+        std::cout << "PASS: AU simulated direct input, safe pacing " << safe << std::endl;
+    }
+    if (!au) return;
+    if (frames.size() == 1) {
+        juce::TemporaryFile file(".syx");
+        check(file.getFile().replaceWithData(request.data(), request.size()), "write file request");
+        ports.importFile(file.getFile());
+        waitFor([&] { return ports.hasPendingInput(); }, "file queued with direct selected");
+        render(1);
+        check(processor.transferBusy(), "file submission protects the default");
+        render(224);
+        waitFor([&] { return ports.view().fileDelivered == 1 && backend->output().size() == 2; },
+                "file request reaches firmware with direct selected");
+
+        midi.addEvent(request.data(), 3, 0);
+        midi.addEvent(juce::MidiMessage::programChange(16, 1), 0);
+        render(250);
+        PanelDisplay display;
+        check(processor.session.display(display) && display.lcd.row(0).substr(0, 4) == "P-02",
+              "host program change survives malformed SysEx");
+        midi.addEvent(juce::MidiMessage::programChange(16, 0), 0);
+        render(250);
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 7, 100), 0);
+        midi.addEvent(juce::MidiMessage::pitchWheel(1, 9000), 0);
+        midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8(100)), 1);
+        float peak = 0;
+        for (int i = 0; i < 100; ++i) {
+            render(1);
+            peak = std::max(peak, audio.getMagnitude(0, 256));
+        }
+        check(peak > 0.0001f, "host performance MIDI remains audible");
+        midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+        render(30);
+    }
+    ports.configure({}, "virtual-out");
+    check(!ports.directInputSelected(), "None clears direct selection immediately");
+    waitFor([&] { return ports.view().outputOpen; }, "input deselected");
+    auto previous = ports.view().submitted;
+    host(request);
+    render(225);
+    check(ports.view().submitted == previous + 1, "None restores host SysEx");
+    midi.addEvent(request.data(), 4, 0);
+    render(1);
+    waitFor([&] { return ports.view().inputError; }, "host-only malformed input diagnosed");
+}
+} // namespace
+
+void testAuDirectInput(const char* folder, const char* path) {
+    const auto frames = path ? readRecordedTrack(path) : Frames{request};
+    const auto reference = path ? firmwareReference(folder, frames) : Frames{};
+    for (bool safe : {true, false}) checkRoute(folder, Wrapper::wrapperType_AudioUnit, safe, frames, reference);
+    if (!path)
+        for (auto wrapper : {Wrapper::wrapperType_Standalone, Wrapper::wrapperType_VST3})
+            checkRoute(folder, wrapper, true, frames, reference);
 }

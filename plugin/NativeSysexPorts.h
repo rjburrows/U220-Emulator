@@ -26,6 +26,7 @@ public:
         std::uint64_t fileDelivered = 0;
         std::string fileStatus;
         bool fileActive = false, captureIncomplete = false;
+        std::uint64_t submitted = 0;
     };
     struct Capture {
         std::vector<std::uint8_t> bytes;
@@ -34,10 +35,12 @@ public:
     explicit NativeSysexPorts(std::shared_ptr<MidiTransferBackend> backend = {}, WorkerSignal* idle = nullptr);
     ~NativeSysexPorts();
     void configure(const juce::String& input, const juce::String& output);
+    bool directInputSelected() const noexcept;
     void resetInput();
     void setSafePacing(bool) noexcept;
     bool safePacing() const noexcept;
     View view() const;
+    bool inputInFlight() const noexcept;
     void audioGeneration(std::uint64_t) noexcept;
     bool popInput(Packet&) noexcept;
     bool hostInput(const std::uint8_t*, unsigned) noexcept;

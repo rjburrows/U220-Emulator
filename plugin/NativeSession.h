@@ -18,6 +18,7 @@ public:
     ~NativeSession();
     enum class BootReason {
         startupDefault,
+        userDefault,
         projectRestore,
         standaloneResume,
         stateFile,
@@ -27,13 +28,17 @@ public:
         warm
     };
     struct RestoreProject {};
+    struct DefaultStatus {
+        bool loaded;
+        bool rejected;
+    };
     struct RestoreDate {
         std::int64_t millis;
     };
     struct RestoreFile {
         std::string name;
     };
-    using RestoreSource = std::variant<std::monostate, RestoreProject, RestoreDate, RestoreFile>;
+    using RestoreSource = std::variant<std::monostate, RestoreProject, RestoreDate, RestoreFile, DefaultStatus>;
     struct BootRequest {
         BootReason reason;
         std::string folder;
@@ -44,6 +49,7 @@ public:
         std::unique_ptr<u110::RomInspection> inspection;
         RestoreSource restoreSource;
         u220::PcmCardSlots cards;
+        std::string defaultPath;
     };
     std::uint64_t request(BootRequest);
     enum class CardOutcome { pending, succeeded, failed, cancelled };
@@ -65,6 +71,11 @@ public:
     bool takeMidiOutOverflow() noexcept;
     float beginBlock() noexcept; // returns newly adopted master gain, or -1
 
+    // Firmware owner only, following publish().
+    bool soundPublished() const noexcept {
+        return audio && audio->generation() == publishedGeneration &&
+               audio->ramRevision() == publishedRamRevision;
+    }
     void publish(float gain) noexcept;
     std::string status();
     void reportError(std::string);
@@ -128,8 +139,8 @@ private:
     template <class Read> bool readSoundLocked(Read&& read) const;
     struct WorkerState;
     struct PreparedBoot;
-    PreparedBoot prepareBoot(BootRequest&, u220::PcmCardSlots, const WorkerState&, std::uint64_t ticket,
-                             std::uint64_t engineGeneration);
+    PreparedBoot prepareWithDefault(BootRequest&, u220::PcmCardSlots, const WorkerState&, std::uint64_t ticket,
+                                    std::uint64_t engineGeneration);
     bool commitBoot(PreparedBoot&, BootRequest&, WorkerState&, std::uint64_t ticket);
     bool persistRomPreference(const BootRequest&, const u220::NativeRoms&) const noexcept;
     WorkerSignal* idleWake;

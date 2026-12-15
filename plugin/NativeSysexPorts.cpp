@@ -101,6 +101,7 @@ struct NativeSysexPorts::Impl final : MidiSysexReceiver {
     std::unique_ptr<DirectQueues> direct;
     std::atomic<DirectQueues*> publishedDirect{nullptr};
     InputQueue fromHost;
+    std::atomic<bool> forwarding{false};
     using ReplayQueue = PacketQueue<fileQueueCapacity>;
     static_assert(std::atomic<ReplayQueue*>::is_always_lock_free);
     // Allocate on the first valid replay. Its address stays stable for audio readers.
@@ -118,6 +119,8 @@ struct NativeSysexPorts::Impl final : MidiSysexReceiver {
     mutable std::mutex mutex;
     WorkerSignal wake;
     View state;
+    std::atomic<bool> directSelected{false};
+    std::atomic<std::uint64_t> submitted{0};
     juce::String wantedIn, wantedOut;
     std::uint64_t configuration = 0;
     bool changed = false, resetting = false, stopping = false;
@@ -267,6 +270,9 @@ struct NativeSysexPorts::Impl final : MidiSysexReceiver {
     }
 
     void receiveDirect(std::uint64_t& received) {
+        if (!direct || direct->incoming.empty()) return;
+        forwarding.store(true);
+        const juce::ScopeGuard done([this] { forwarding.store(false); });
         Packet packet;
         for (unsigned i = 0; direct && i < queueCapacity && direct->incoming.pop(packet); ++i) {
             if (transferState.active.load() || inputFault.load() != PortFault::none || !currentInput(packet))
@@ -512,6 +518,8 @@ void NativeSysexPorts::configure(const juce::String& input, const juce::String& 
     {
         std::lock_guard<std::mutex> lock(impl->mutex);
         impl->wantedIn = input;
+        // Selection takes precedence even while the worker opens or reconnects the port.
+        impl->directSelected.store(input.isNotEmpty(), std::memory_order_release);
         impl->wantedOut = output;
         impl->changed = true;
         ++impl->configuration;
@@ -525,6 +533,10 @@ void NativeSysexPorts::configure(const juce::String& input, const juce::String& 
         impl->state.message = "Switching MIDI ports...";
     }
     impl->wake.notify();
+}
+
+bool NativeSysexPorts::directInputSelected() const noexcept {
+    return impl->directSelected.load(std::memory_order_acquire);
 }
 
 void NativeSysexPorts::resetInput() {
@@ -553,6 +565,7 @@ NativeSysexPorts::View NativeSysexPorts::view() const {
     result.fileActive = impl->transferState.active.load() != 0;
     result.fileStatus = impl->fileStatus;
     result.fileDelivered = std::uint32_t(impl->transferState.progress.load());
+    result.submitted = impl->submitted.load(std::memory_order_relaxed);
     result.received += impl->hostReceived.load(std::memory_order_relaxed);
     return result;
 }
@@ -563,6 +576,12 @@ void NativeSysexPorts::audioGeneration(std::uint64_t value) noexcept {
     impl->epoch.fetch_add(1, std::memory_order_acq_rel);
     impl->inputEpoch.fetch_add(1, std::memory_order_acq_rel);
     impl->wake.notify();
+}
+
+bool NativeSysexPorts::inputInFlight() const noexcept {
+    const auto* direct = impl->publishedDirect.load(std::memory_order_acquire);
+    return impl->transferState.active.load() || (direct && !direct->incoming.empty()) ||
+           impl->forwarding.load() || hasPendingInput();
 }
 
 bool NativeSysexPorts::hasPendingInput() const noexcept {
@@ -631,6 +650,7 @@ void NativeSysexPorts::outputBytes(const std::uint8_t* bytes, std::size_t count,
 }
 
 void NativeSysexPorts::finishInput(const Packet& packet, bool accepted) noexcept {
+    if (accepted) impl->submitted.fetch_add(1, std::memory_order_relaxed);
     if (!packet.file) {
         if (!accepted) impl->rejectInput(PortFault::firmwareRejected);
         return;

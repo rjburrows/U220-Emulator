@@ -2,18 +2,16 @@
 #include "catalog.h"
 #include <algorithm>
 
-namespace {
-void place(juce::Component& page, juce::Component& item, const char* id, juce::Rectangle<int> bounds) {
+void EditorSettings::place(juce::Component& page, juce::Component& item, const char* id, juce::Rectangle<int> bounds) {
     page.addAndMakeVisible(item);
     if (id) item.setComponentID(id);
     item.setBounds(bounds);
 }
-void heading(juce::Label& label, const char* text) {
+void EditorSettings::heading(juce::Label& label, const juce::String& text) {
     label.setText(text, juce::dontSendNotification);
     label.setColour(juce::Label::textColourId, juce::Colour(0xff9ccfc2));
     label.setInterceptsMouseClicks(false, false);
 }
-} // namespace
 
 EditorSettings::EditorSettings(Processor& p, std::function<void()> close, std::function<void()> zoomChanged,
                                std::function<void()> refreshUi)
@@ -26,6 +24,7 @@ EditorSettings::EditorSettings(Processor& p, std::function<void()> close, std::f
 }
 
 void EditorSettings::open(unsigned index) {
+    defaultRevision = UINT_MAX;
     if (index == 0) {
         const auto [folder, revision] = processor.configuredRoms();
         refreshFirmware(folder);
@@ -35,7 +34,7 @@ void EditorSettings::open(unsigned index) {
 }
 
 void EditorSettings::bindLabels() {
-    for (auto* label : {&paths, &powerHelp, &sysexHelp, &portStatus, &diagnostics}) {
+    for (auto* label : {&defaultSummary, &paths, &powerHelp, &sysexHelp, &portStatus, &diagnostics}) {
         label->setColour(juce::Label::textColourId, juce::Colours::lightgrey);
         label->setFont(juce::FontOptions(13.f));
         label->setJustificationType(juce::Justification::topLeft);
@@ -156,12 +155,13 @@ void EditorSettings::bindConfig() {
     place(configPage, chooseFolder, "rom.choose", {0, 26, 338, 32});
     place(configPage, paths, "rom.active", {0, 65, 338, 42});
     place(configPage, firmware, "rom.firmware", {0, 110, 338, 32});
-    place(configPage, powerHeading, nullptr, {0, 150, 692, 20});
-    place(configPage, cold, "power.cold", {0, 178, 161, 32});
-    place(configPage, warm, "power.warm", {177, 178, 161, 32});
-    place(configPage, powerHelp, nullptr, {0, 226, 692, 42});
-    place(configPage, zoomLabel, nullptr, {0, 278, 64, 32});
-    place(configPage, zoom, "view.zoom", {72, 278, 170, 32});
+    place(configPage, powerHeading, nullptr, {0, 149, 338, 20});
+    place(configPage, cold, "power.cold", {0, 173, 161, 30});
+    place(configPage, warm, "power.warm", {177, 173, 161, 30});
+    place(configPage, powerHelp, nullptr, {0, 207, 338, 38});
+    place(configPage, zoomLabel, nullptr, {0, 246, 64, 30});
+    place(configPage, zoom, "view.zoom", {72, 246, 266, 30});
+    bindDefaults();
     firmware.setTooltip("Load an available firmware revision from this folder.");
     firmware.onChange = [this] {
         const auto id = firmware.getSelectedId();
@@ -180,7 +180,7 @@ void EditorSettings::bindConfig() {
         processor.warmBoot();
         onRefresh();
     };
-    powerHelp.setText("Cold boot initializes blank sound memory. Warm boot retains your sounds.",
+    powerHelp.setText("Cold boot initialises blank memory.\nWarm boot retains your sounds.",
                       juce::dontSendNotification);
     for (int percent = 75; percent <= 250; percent += 25)
         zoom.addItem(juce::String(percent) + "%", percent);
@@ -200,6 +200,11 @@ void EditorSettings::bindSysEx() {
     heading(portHeading, "Direct SysEx ports");
     place(sysexPage, portHeading, nullptr, {0, 0, 692, 20});
     place(sysexPage, input, "sysex.input", {0, 26, 692, 34});
+    input.setTooltip(processor.wrapperType == juce::AudioProcessor::wrapperType_AudioUnit
+                         ? "A selected input replaces AU host SysEx. Select None for host SysEx. "
+                           "Notes and controllers still come from your DAW."
+                         : "Direct SysEx input. Use one route per transfer.");
+    output.setTooltip("Send firmware replies and dumps to this port. Leave at None for one-way IAC playback.");
     place(sysexPage, output, "sysex.output", {0, 70, 692, 34});
     place(sysexPage, safePacing, "sysex.safePacing", {0, 110, 692, 30});
     place(sysexPage, sysexHelp, nullptr, {0, 148, 692, 62});
@@ -243,7 +248,6 @@ juce::String romPathStatus(const juce::String& folder, const SoundSource* source
     return text;
 }
 } // namespace
-
 void EditorSettings::bindTools() {
     auto& toolsPage = page(2);
     heading(toolsHeading, "Diagnostics");
@@ -261,6 +265,7 @@ void EditorSettings::bindTools() {
 }
 
 void EditorSettings::updateSettings(bool loaded, bool busy, bool fault, const juce::String& status) {
+    if (selectedPage() != 0) defaultRevision = UINT_MAX;
     if (selectedPage() == 1) {
         updateSysex(loaded, busy, fault, status);
         return;
@@ -288,6 +293,19 @@ void EditorSettings::updateConfig(bool busy) {
     firmware.setEnabled(chooseFolder.isEnabled() && firmware.getNumItems() > 0);
     cold.setEnabled(!choosing && !busy && hasMemory);
     warm.setEnabled(cold.isEnabled());
+    const auto current = hasMemory ? source.revision : revision;
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    if (!choosing && (current != defaultRevision || now >= nextDefaultCheck)) {
+        nextDefaultCheck = now + 1000;
+        if (current != defaultRevision || processor.defaultChanged(current, defaultState))
+            refreshDefaults(current);
+    }
+    const bool ready = cold.isEnabled() && !processor.session.fault && !cardOperation;
+    startupMode.setEnabled(!busy && !choosing && defaultState.valid);
+    const bool canChange = ready && !processor.transferBusy();
+    saveDefault.setEnabled(canChange);
+    restoreDefault.setEnabled(canChange && defaultState.valid);
+    clearDefault.setEnabled(!choosing && !busy && defaultState.exists);
     for (auto& button : cardButtons)
         button.setEnabled(!choosing && !busy && processor.session.loaded && !processor.session.fault);
 }
@@ -305,7 +323,7 @@ void EditorSettings::updateSysex(bool loaded, bool busy, bool fault, const juce:
     saveSysex.setEnabled(ports.captureBytes > 0 && !choosing && !sysexExport.valid());
     clearCapture.setEnabled(!choosing);
     portStatus.setText("Received " + juce::String(juce::int64(ports.received)) + " | Submitted " +
-                           juce::String(juce::int64(ports.sent)) + " | File delivered " +
+                           juce::String(juce::int64(ports.submitted)) + " | File delivered " +
                            juce::String(juce::int64(ports.fileDelivered)) + "/" +
                            juce::String(juce::int64(ports.filePackets)) + " queued | Captured " +
                            juce::String(juce::int64(ports.captureBytes)) + " bytes" +
@@ -322,6 +340,13 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
     const auto ports = processor.sysexPorts.view();
     SoundSource source;
     const bool hasMemory = processor.session.soundSource(source);
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    if (hasMemory && (diagnosticRevision != source.revision || now >= nextDefaultCheck)) {
+        nextDefaultCheck = now + 1000;
+        if (diagnosticRevision != source.revision || processor.defaultChanged(source.revision, diagnosticDefault))
+            diagnosticDefault = processor.defaultInfo(source.revision);
+        diagnosticRevision = source.revision;
+    }
     const Diagnostics state{loaded,
                             fault,
                             processor.getBus(false, 1)->isEnabled(),
@@ -329,10 +354,13 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
                             hasMemory ? int(source.revision) : -1,
                             processor.midiRecoveries.load(std::memory_order_relaxed),
                             ports.received,
+                            ports.submitted,
                             ports.sent,
                             ports.filePackets,
                             ports.captureBytes,
-                            processor.session.faultDetails()};
+                            processor.session.faultDetails(),
+                            hasMemory ? diagnosticDefault.error : juce::String{},
+                            processor.transferBusy()};
     if (lastDiagnostics == state) return;
     lastDiagnostics = state;
 
@@ -346,6 +374,7 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
                       (details->idle ? "Idle service" : "Host render") +
                       "\nTry Config > Warm boot. If repeated, report the firmware and PC.";
     }
+    if (state.defaultError.isNotEmpty()) faultDetail += "\nStartup default: " + state.defaultError;
     diagnostics.setText(
         "U-220 Emulator " JucePlugin_VersionString "\nNative U-220 firmware | " +
             juce::String(state.loaded ? "ROMs loaded" : "ROMs not loaded") +
@@ -359,7 +388,9 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
             "\nDisabled Direct pairs fold into Mix. Enable them in your host for separate audio." +
             "\nEffects: native IC25 reverb, delay, chorus and flanger" +
             "\nSysEx packets received (host, direct and file): " + juce::String(juce::int64(state.received)) +
-            "\nFirmware SysEx packets submitted: " + juce::String(juce::int64(state.sent)) +
+            "\nSubmitted to firmware: " + juce::String(juce::int64(state.submitted)) +
+            (state.transferring ? " (processing)" : "") +
+            " | Sent to MIDI Out: " + juce::String(juce::int64(state.sent)) +
             "\nFile packets queued: " + juce::String(juce::int64(state.filePackets)) +
             "\nFirmware capture: " + juce::String(juce::int64(state.captureBytes)) + " bytes",
         juce::dontSendNotification);

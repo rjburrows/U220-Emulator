@@ -18,6 +18,14 @@ void operator delete[](void* p)noexcept{::operator delete(p);}
 void check(bool b,const char* s){if(!b)throw std::runtime_error(s);}
 int runStateCodecTests();
 void runFactoryHostTest(const char*,const char*,bool allFirmware=true);
+void checkSettings(juce::AudioProcessor&);
+void checkFirmwareFiltering(const char*);
+void checkStartupPersistence(const char*);
+void checkIdleService(const char*);
+void measureIdleHandoff(const char*, bool extended = false);
+void testDefaultStore();
+void testUserDefaults(const char*);
+void testAuDirectInput(const char*, const char*);
 void runNativeSysexTest(const char*,const char*);
 int lcdPixelX(unsigned column,float dotOffset) {
  using namespace u220::panel;
@@ -26,206 +34,6 @@ int lcdPixelX(unsigned column,float dotOffset) {
 constexpr int lcdRow0DotY=u220::panel::faceplateTop+u220::panel::lcdTop+21;
 constexpr int lcdRow1DotY=lcdRow0DotY+35;
 constexpr int midiLedSampleX=u220::panel::midiLedX+12, midiLedSampleY=u220::panel::midiLedY+2;
-void checkSettings(juce::AudioProcessor& processor) {
- std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
- const auto button = [](juce::Component& parent, const char* id) {
-  auto* result = dynamic_cast<juce::Button*>(parent.findChildWithID(id));
-  check(result, id);
-  return result;
- };
- auto* overlay = editor->findChildWithID("settings.dialog");
- check(overlay && !overlay->isVisible(), "settings start closed");
- const auto rackWidth=editor->getWidth();
- check(rackWidth==u220::panel::rackWidth && editor->getHeight()==u220::panel::closedHeight,
-       "rack dimensions match the U-110 editor");
- const auto* edit=button(*editor,"panel.key.0");
- const auto* data=button(*editor,"panel.key.1");
- const auto* exit=button(*editor,"panel.key.2");
- const auto* mark=button(*editor,"panel.key.8");
- check(exit->getX()-data->getRight() > data->getX()-edit->getRight() && mark->getX()==edit->getX(),
-       "Edit/Data and Mark/Jump form the separate left key group");
- button(*editor, "menu.config")->onClick();
- auto* config = overlay->findChildWithID("settings.page.0");
- auto* sysex = overlay->findChildWithID("settings.page.1");
- auto* tools = overlay->findChildWithID("settings.page.2");
- check(config && sysex && tools && config->isVisible() && editor->getHeight()==590, "Config opens the settings overlay");
- check(button(*config, "rom.choose")->isEnabled() && !button(*config, "power.warm")->isEnabled(),
-       "ROM folder is selectable before the first boot");
- for (unsigned slot = 1; slot <= 2; ++slot) {
-  const auto index = juce::String(slot);
-  check(editor->findChildWithID("panel.card." + index) && config->findChildWithID("config.card." + index),
-        "both card slots are available from the panel and Config");
- }
- check(!editor->findChildWithID("panel.card.3") && !config->findChildWithID("config.card.3"),
-       "U-220 exposes exactly two slots");
- auto* firmware = dynamic_cast<juce::ComboBox*>(config->findChildWithID("rom.firmware"));
- check(firmware && firmware->getNumItems()==0 && !firmware->isEnabled(), "no firmware choices before selecting a folder");
- auto* zoom = dynamic_cast<juce::ComboBox*>(config->findChildWithID("view.zoom"));
- check(zoom && zoom->getNumItems()==8, "Config exposes all zoom presets");
- zoom->setSelectedId(125, juce::sendNotificationSync);
- check(editor->getWidth()==juce::roundToInt(rackWidth*1.25) && editor->getHeight()==738, "zoom scales the open settings overlay");
- zoom->setSelectedId(100, juce::sendNotificationSync);
-
- button(*overlay, "settings.tab.sysex")->onClick();
- check(sysex->isVisible() && !config->isVisible(), "SysEx tab switches within the overlay");
- for (auto id : {"sysex.input","sysex.output","sysex.safePacing","sysex.resetInput","sysex.refresh",
-                 "sysex.loadFile","sysex.saveCapture","sysex.clearCapture","sysex.status"})
-  check(sysex->findChildWithID(id), id);
- check(!sysex->findChildWithID("sysex.factory"), "regular SysEx file loader is the only import command");
- button(*sysex, "sysex.refresh")->onClick();
- button(*sysex, "sysex.clearCapture")->onClick();
- check(!button(*sysex, "sysex.saveCapture")->isEnabled(), "empty capture disables save");
- button(*overlay,"settings.close")->onClick();
- check(!overlay->isVisible() && editor->getHeight()==u220::panel::closedHeight, "Close restores the rack size");
-
- button(*editor, "menu.tools")->onClick();
- check(tools->isVisible() && !sysex->isVisible(), "Tools header opens diagnostics directly");
- const auto* diagnostics = dynamic_cast<juce::Label*>(tools->findChildWithID("tools.diagnostics"));
- check(diagnostics && diagnostics->getText().contains("Direct 1 disabled, Direct 2 disabled") &&
-       diagnostics->getText().contains("Audio fault: No") &&
-       diagnostics->getText().contains("SysEx packets received (host, direct and file): 0") &&
-       diagnostics->getText().contains("Firmware SysEx packets submitted: 0") &&
-       diagnostics->getText().contains("File packets queued: 0") &&
-       diagnostics->getText().contains("Firmware capture: 0 bytes") &&
-       button(*tools, "tools.copyDiagnostics")->isEnabled(), "Tools shows diagnostic details and Copy diagnostics");
- check(processor.getBus(false,2)->enable(true), "enable Direct 2 for diagnostics");
- button(*overlay, "settings.close")->onClick();
- button(*editor, "menu.tools")->onClick();
- check(diagnostics->getText().contains("Direct 1 disabled, Direct 2 enabled"), "Tools reflects the host bus state");
- check(processor.getBus(false,2)->enable(false), "restore default bus configuration");
- check(overlay->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)) && !overlay->isVisible(),
-       "Escape closes the settings overlay");
- processor.editorBeingDeleted(editor.get());
-}
-void checkFirmwareFiltering(const char* romDirectory) {
- struct Fixture {
-  juce::File directory = juce::File::getSpecialLocation(juce::File::tempDirectory)
-     .getNonexistentChildFile("u220-firmware-test", "");
-  ~Fixture(){directory.deleteRecursively();}
- } fixture;
- check(fixture.directory.createDirectory().wasOk(), "create firmware test folder");
- const juce::File source(juce::String::fromUTF8(romDirectory));
- const auto copy = [&](unsigned rev,const juce::String& name) {
-  const auto file=source.getChildFile(u220::firmwareCatalog()[rev].filename);
-  check(file.copyFileTo(fixture.directory.getChildFile(name)), "stage test firmware");
- };
- copy(0,"renamed.ROM");
- // A recognized filename alone must not make an invalid image selectable.
- check(fixture.directory.getChildFile(u220::firmwareCatalog()[1].filename).replaceWithText("invalid"),
-       "stage invalid firmware");
- std::unique_ptr<juce::AudioProcessor> processor(new Processor);
- const auto state=encodeSound({fixture.directory.getFullPathName(),2,.75f,{}});
- processor->setStateInformation(state.getData(),int(state.getSize()));
- std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditorAndMakeActive());
- auto* overlay=editor->findChildWithID("settings.dialog");
- auto* config=dynamic_cast<juce::Button*>(editor->findChildWithID("menu.config"));
- auto* close=dynamic_cast<juce::Button*>(overlay->findChildWithID("settings.close"));
- auto* firmware=dynamic_cast<juce::ComboBox*>(overlay->findChildWithID("settings.page.0")->findChildWithID("rom.firmware"));
- check(config && close && firmware,"Config controls for firmware discovery");
- const auto openAndScan = [&] {
-  config->onClick();
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-  while (firmware->getTextWhenNothingSelected()=="Scanning firmware..." && std::chrono::steady_clock::now()<deadline) {
-   std::this_thread::sleep_for(std::chrono::milliseconds(10));
-   juce::Timer::callPendingTimersSynchronously();
-  }
- };
- openAndScan();
- check(firmware->getNumItems()==1 && firmware->getItemText(0)=="Firmware 1.00",
-       "sole installed revision is listed even under a different filename");
- check(firmware->getSelectedId()==0,"saved missing revision does not silently switch firmware");
- close->onClick();
-
- const auto currentName=juce::String(u220::firmwareCatalog()[2].filename);
- copy(2,currentName);
- openAndScan();
- check(firmware->getNumItems()==2 && firmware->getItemId(0)==1 && firmware->getSelectedId()==3,
-       "reopening Config shows both installed revisions and keeps the configured revision");
- for(const auto& spec:u220::catalog()) {
-  if(spec.size!=0x80000) continue;
-  check(source.getChildFile(spec.filename).createSymbolicLink(fixture.directory.getChildFile(spec.filename),false),
-        "link wave ROM for the firmware switch test");
- }
- const auto ready=std::chrono::steady_clock::now()+std::chrono::seconds(5);
- while(!firmware->isEnabled() && std::chrono::steady_clock::now()<ready){
-  std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  juce::Timer::callPendingTimersSynchronously();
- }
- check(firmware->isEnabled(),"firmware selection becomes available after the restore attempt");
- firmware->setSelectedId(1,juce::sendNotificationSync);
- juce::AudioBuffer<float> audio(2,256);
- juce::MidiBuffer midi;
- processor->prepareToPlay(48000,256);
- const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(20);
- bool booted=false;
- while(!booted && std::chrono::steady_clock::now()<deadline){
-  processor->processBlock(audio,midi);
-  juce::MemoryBlock savedState;
-  processor->getStateInformation(savedState);
-  SavedSound saved;
-  juce::String error;
-  booted=decodeSound(savedState.getData(),int(savedState.getSize()),saved,error) && saved.memory &&
-         saved.revision==0 && saved.folder==fixture.directory.getFullPathName();
-  if(!booted) std::this_thread::sleep_for(std::chrono::milliseconds(20));
- }
- check(booted,"selecting 1.00 in Config boots the renamed firmware in the chosen folder");
- // A newer project restore must win over a previously queued Config scan.
- auto& u220Processor = static_cast<Processor&>(*processor);
- auto configSelection = u220Processor.scanFirmware(fixture.directory.getFullPathName(), true);
- const auto restore = encodeSound({source.getFullPathName(), 2, .31f, {}});
- processor->setStateInformation(restore.getData(), int(restore.getSize()));
- check(configSelection.wait_for(std::chrono::seconds(10)) == std::future_status::ready &&
-       configSelection.get().matches[0], "Config discovery completes during host restore");
- const auto restoreDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
- bool restoredHost = false;
- while (std::chrono::steady_clock::now() < restoreDeadline && !restoredHost) {
-  processor->processBlock(audio, midi);
-  juce::MemoryBlock project;
-  processor->getStateInformation(project);
-  SavedSound saved;
-  juce::String error;
-  restoredHost = decodeSound(project.getData(), int(project.getSize()), saved, error) &&
-    saved.memory && saved.folder == source.getFullPathName() && saved.revision == 2 && saved.gain == .31f;
-  if (!restoredHost) std::this_thread::sleep_for(std::chrono::milliseconds(10));
- }
- check(restoredHost && u220Processor.configuredRoms().first == source.getFullPathName(),
-       "newer host restore wins over Config scan for both configured and active engine");
- // Return to the fixture for the removed-ROM warm-boot check below.
- firmware->setSelectedId(0, juce::dontSendNotification);
- u220Processor.selectFirmware(fixture.directory.getFullPathName(), 0);
- const auto fixtureDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
- SoundSource restoredSource;
- do {
-  processor->processBlock(audio, midi);
-  if (u220Processor.session.soundSource(restoredSource) && restoredSource.revision == 0) break;
-  std::this_thread::sleep_for(std::chrono::milliseconds(10));
- } while (std::chrono::steady_clock::now() < fixtureDeadline);
- check(restoredSource.revision == 0, "restore the fixture before removing its firmware");
- close->onClick();
-
- check(fixture.directory.getChildFile("renamed.ROM").deleteFile() &&
-       fixture.directory.getChildFile(currentName).deleteFile(),"remove valid firmware from the fixture");
- openAndScan();
- check(firmware->getNumItems()==0 && !firmware->isEnabled(),"no choices when no supported firmware remains");
- auto* page=overlay->findChildWithID("settings.page.0");
- auto* warm=dynamic_cast<juce::Button*>(page->findChildWithID("power.warm"));
- auto* status=dynamic_cast<juce::Label*>(editor->findChildWithID("status"));
- warm->onClick();
- const auto warmDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
- bool restoring=false, restored=false;
- while(std::chrono::steady_clock::now()<warmDeadline){
-  processor->processBlock(audio,midi);
-  juce::Timer::callPendingTimersSynchronously();
-  if(status && status->getText().contains("Restoring saved session")) restoring=true;
-  if(restoring && status->getText().contains("U220 Ready")){restored=true;break;}
-  std::this_thread::sleep_for(std::chrono::milliseconds(10));
- }
- check(restored,"warm boot reuses verified firmware after the source file is removed");
- close->onClick();
- processor->editorBeingDeleted(editor.get());
- std::cout<<"PASS: firmware list filters zero, one, and multiple installed revisions"<<std::endl;
-}
-
 void checkPausedPanelTap(const char* romFolder) {
     Processor processor;
     processor.prepareToPlay(48000, 256);
@@ -245,11 +53,30 @@ void checkPausedPanelTap(const char* romFolder) {
     check(patch() == "P-01", "paused tap starts on P-01");
 
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
+    const auto press = [](juce::Button& key) {
+        const auto pos = key.getLocalBounds().getCentre().toFloat();
+        const auto now = juce::Time::getCurrentTime();
+        juce::MouseEvent event(juce::Desktop::getInstance().getMainMouseSource(), pos,
+                               juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0,
+                               &key, &key, now, pos, now, 1, false);
+        static_cast<juce::Component&>(key).mouseDown(event);
+        check(key.isDown(), "pointer press engages key");
+        return event;
+    };
+    auto& up = dynamic_cast<juce::Button&>(*editor->findChildWithID("panel.key.13"));
+    editor->setVisible(true);
+    auto interrupted = press(up);
+    editor->setVisible(false);
+    check(!up.isDown(), "hiding the editor cancels an interrupted press");
+    static_cast<juce::Component&>(up).mouseUp(interrupted);
+    editor->setVisible(true);
+    for (int block = 0; block < 250; ++block) processor.processBlock(audio, midi);
+    check(patch() == "P-01", "late release cannot replay a cancelled press");
     const auto tap = [&](unsigned bit, const char* expected) {
         auto* button = dynamic_cast<juce::Button*>(editor->findChildWithID("panel.key." + juce::String(bit)));
         check(button && button->isEnabled(), "Value control is enabled");
-        button->setState(juce::Button::buttonDown);
-        button->setState(juce::Button::buttonNormal);
+        static_cast<juce::Component&>(*button).mouseUp(press(*button));
+        check(!button->isDown(), "pointer release resets key");
         // Logic can resume after the entire gesture has finished.
         for (int block = 0; block < 250; ++block) processor.processBlock(audio, midi);
         check(patch() == expected, "a complete between-block Value tap reaches firmware exactly once");
@@ -272,109 +99,6 @@ void checkPanelInputPrecedence() {
     check(event.tap == valueUp && event.keys() == (mark | enter) && event.cancelled == mark,
           "a captured chord takes precedence over a released tap");
     check(!panel.pending(), "panel events are consumed exactly once");
-}
-
-void checkIdleService(const char* romFolder) {
-    Processor processor;
-    processor.prepareToPlay(48000, 256);
-    processor.enableIdleService();
-    processor.selectFirmware(juce::String::fromUTF8(romFolder), 2);
-    const auto wait = [](auto ready, const char* description) {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
-        while (!ready()) {
-            check(std::chrono::steady_clock::now() < deadline, description);
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-    };
-    const auto patch = [&] {
-        PanelDisplay frame;
-        return processor.session.display(frame) ? frame.lcd.row(0).substr(0, 4) : std::string{};
-    };
-    wait([&]{ return patch() == "P-01"; }, "idle worker adopts the firmware without host callbacks");
-    constexpr auto valueUp = std::uint16_t(1 << 13);
-    processor.session.setPanelButtons(valueUp, false, 0, valueUp);
-    processor.session.setPanelButtons(0);
-    wait([&]{ return patch() == "P-02"; }, "idle worker delivers Value Up without host callbacks");
-
-    juce::TemporaryFile file(".syx");
-    const std::uint8_t request[]{0xf0, 0x41, 0x10, 0x2b, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x70, 0xf7};
-    check(file.getFile().replaceWithData(request, sizeof request), "write an idle replay fixture");
-    processor.sysexPorts.importFile(file.getFile());
-    wait([&]{ const auto view = processor.sysexPorts.view(); return view.fileDelivered == 1 && !view.fileActive; },
-         "idle worker completes file delivery without host callbacks");
-
-    juce::AudioBuffer<float> audio(2, 256);
-    juce::MidiBuffer midi;
-    midi.addEvent(juce::MidiMessage::programChange(16, 0), 0);
-    for (int block = 0; block < 250; ++block) processor.processBlock(audio, midi);
-    check(patch() == "P-01" && !processor.session.fault, "host resumes the same firmware engine");
-    std::cout << "PASS: idle firmware boot, panel and SysEx delivery, and host resumption\n";
-}
-
-void measureIdleHandoff(const char* romFolder, bool extended = false) {
-    using Clock = std::chrono::steady_clock;
-    using namespace std::chrono_literals;
-    const auto micros = [](auto duration) {
-        return std::chrono::duration<double, std::micro>(duration).count();
-    };
-    const auto p99 = [](std::vector<double> times) {
-        std::sort(times.begin(), times.end());
-        return times[(times.size() - 1) * 99 / 100];
-    };
-
-    const std::vector<int> instances = extended ? std::vector<int>{1,4,8,16} : std::vector<int>{1,8};
-    const std::vector<int> buffers = extended ? std::vector<int>{32,64,128,256} : std::vector<int>{32,64};
-    for (const auto instanceCount : instances) {
-        std::vector<std::unique_ptr<Processor>> processors;
-        for (int i = 0; i < instanceCount; ++i) {
-            auto processor = std::make_unique<Processor>();
-            processor->enableIdleService();
-            processor->selectFirmware(romFolder, 2);
-            processors.push_back(std::move(processor));
-        }
-        const auto deadline = Clock::now() + 25s;
-        for (auto& processor : processors) {
-            while (!processor->session.loaded && Clock::now() < deadline)
-                std::this_thread::sleep_for(5ms);
-            check(processor->session.loaded, "timing run boots firmware");
-        }
-
-        for (const auto blockSize : buffers) {
-            juce::AudioBuffer<float> audio(2, blockSize);
-            juce::MidiBuffer midi;
-            std::vector<double> wait, restart, playing;
-            for (auto& processor : processors) processor->prepareToPlay(48000, blockSize);
-            for (int trial = 0; trial < 40; ++trial) {
-                for (auto& processor : processors) processor->requestAudition();
-                // One full idle timeout, then sample different phases of the 10 ms worker cadence.
-                std::this_thread::sleep_for(270ms + std::chrono::microseconds((trial * 733) % 10000));
-                const auto started = Clock::now();
-                for (auto& processor : processors) {
-                    std::int64_t lockWait = 0;
-                    processor->processTimedBlock(audio, midi, lockWait);
-                    wait.push_back(double(lockWait) / 1000);
-                }
-                restart.push_back(micros(Clock::now() - started));
-            }
-            for (int block = 0; block < 1000; ++block) {
-                const auto started = Clock::now();
-                for (auto& processor : processors) {
-                    if (block == 0 || block == 600)
-                        for (int note = 52; note < 60; ++note)
-                            midi.addEvent(block == 0 ? juce::MidiMessage::noteOn(1, note, juce::uint8(100))
-                                                     : juce::MidiMessage::noteOff(1, note), 0);
-                    processor->processBlock(audio, midi);
-                }
-                playing.push_back(micros(Clock::now() - started));
-            }
-            std::cout << instanceCount << " instance(s), " << blockSize << " samples, budget "
-                      << blockSize * 1000000. / 48000 << " us: mutex p99 " << p99(wait)
-                      << ", max " << *std::max_element(wait.begin(), wait.end()) << " us; restart p99 "
-                      << p99(restart) << ", max " << *std::max_element(restart.begin(), restart.end())
-                      << " us; playing p99 " << p99(playing) << ", max "
-                      << *std::max_element(playing.begin(), playing.end()) << " us" << std::endl;
-        }
-    }
 }
 
 void checkPanelChords(juce::AudioProcessor& processor) {
@@ -534,249 +258,6 @@ void checkMidiOverload(juce::AudioProcessor& processor, juce::AudioBuffer<float>
  std::cout << "PASS: host event budget and UART overload recover held notes and sustain\n";
 }
 
-struct RestoreTestAccess {
-    static bool buffered(Processor& processor) {
-        const std::lock_guard<std::mutex> lock(processor.mutex);
-        return processor.pendingRestore.has_value();
-    }
-};
-
-void checkStartupPersistence(const char* romFolder) {
-    juce::TemporaryFile settings(".xml");
-    const auto settingsFile = settings.getFile();
-    const auto awaitIdle = [](Processor& processor) {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(25);
-        while (processor.session.busy && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        check(!processor.session.busy, "native startup worker completes");
-    };
-    const auto awaitBoot = [&](Processor& processor) {
-        awaitIdle(processor);
-        check(processor.status().contains("U220 Ready"), "native startup boot succeeds");
-        juce::AudioBuffer<float> audio(2, 128);
-        juce::MidiBuffer midi;
-        processor.prepareToPlay(48000, 128);
-        processor.processBlock(audio, midi);
-    };
-    const auto decode = [](const juce::MemoryBlock& state) {
-        SavedSound saved;
-        juce::String error;
-        check(decodeSound(state.getData(), int(state.getSize()), saved, error), "decode startup state");
-        return saved;
-    };
-
-    {
-        Processor configured(settingsFile);
-        check(!configured.scanFirmware(romFolder, true).get().matches.empty(), "scan selected ROM folder");
-        awaitBoot(configured);
-        check(settingsFile.existsAsFile(), "successful Config selection saves ROM location");
-        const auto missing = configured.scanFirmware(settingsFile.getNonexistentSibling().getFullPathName(), true).get();
-        check(missing.matches.empty() && missing.error.find("ROM directory does not exist") != std::string::npos,
-              "missing directory reports its specific discovery failure");
-        check(configured.status().contains("ROM directory does not exist"), "report unusable Config selection");
-    }
-
-    juce::MemoryBlock savedStandalone;
-    {
-        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
-        Processor standalone(settingsFile);
-        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
-        awaitBoot(standalone);
-        // An unassigned patch name contains blank LCD glyphs, including NUL.
-        juce::AudioBuffer<float> audio(2, 128);
-        juce::MidiBuffer midi;
-        midi.addEvent(juce::MidiMessage::programChange(16, 4), 0);
-        for (int block = 0; block < 700; ++block) standalone.processBlock(audio, midi);
-        standalone.gain.store(.31f);
-        standalone.getStateInformation(savedStandalone);
-        const auto state = decode(savedStandalone);
-        check(state.savedAtMs > 0 && state.memory && state.gain == .31f, "standalone stamps saved sound");
-    }
-    const juce::String ready = "U220 Ready | Firmware and sound ROMs Running";
-    for (const auto wrapper : {juce::AudioProcessor::wrapperType_AudioUnit, juce::AudioProcessor::wrapperType_VST3}) {
-        juce::AudioProcessor::setTypeOfNextNewPlugin(wrapper);
-        Processor fresh(settingsFile);
-        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
-        awaitBoot(fresh);
-        juce::MemoryBlock state;
-        fresh.getStateInformation(state);
-        const auto defaults = decode(state);
-        check(defaults.folder == juce::File(juce::String(romFolder)).getFullPathName() &&
-              defaults.revision == 2 && defaults.gain == .75f && defaults.savedAtMs == 0,
-              "new DAW instance starts with configured ROMs and fresh sound defaults");
-        std::unique_ptr<juce::AudioProcessorEditor> editor(fresh.createEditorAndMakeActive());
-        auto* status = dynamic_cast<juce::Label*>(editor->findChildWithID("status"));
-        check(status && status->getText() == ready, "fresh DAW editor shows the ready footer");
-
-        auto folderOnly = defaults;
-        folderOnly.memory.reset();
-        const auto folderState = encodeSound(folderOnly);
-        fresh.setStateInformation(folderState.getData(), int(folderState.getSize()));
-        awaitBoot(fresh);
-        juce::Timer::callPendingTimersSynchronously();
-        check(status->getText() == ready, "folder-only settings do not announce a sound restore");
-
-        auto project = decode(savedStandalone);
-        project.savedAtMs = 0;
-        const auto projectState = encodeSound(project);
-        fresh.setStateInformation(projectState.getData(), int(projectState.getSize()));
-        const auto pausedDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(25);
-        while (fresh.session.busy && std::chrono::steady_clock::now() < pausedDeadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        check(!fresh.session.busy && fresh.gain == .75f, "restore prepared while audio callback is paused");
-        fresh.getStateInformation(state);
-        const auto pausedSave = decode(state);
-        check(pausedSave.gain == project.gain && pausedSave.memory,
-              "paused DAW save uses the newer prepared gain and SRAM");
-        {
-            juce::AudioProcessor::setTypeOfNextNewPlugin(wrapper);
-            Processor reopened;
-            juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
-            reopened.enableIdleService();
-            reopened.setStateInformation(state.getData(), int(state.getSize()));
-            awaitBoot(reopened);
-            check(reopened.gain == project.gain, "reopen project saved with audio paused");
-            const auto cleanupDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-            while (RestoreTestAccess::buffered(reopened) && std::chrono::steady_clock::now() < cleanupDeadline)
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            check(!RestoreTestAccess::buffered(reopened), "release the adopted restore before another host save");
-            juce::MemoryBlock resaved;
-            reopened.getStateInformation(resaved);
-            check(decode(resaved).gain == project.gain, "live snapshot remains usable after cleanup");
-        }
-        awaitBoot(fresh);
-        juce::Timer::callPendingTimersSynchronously();
-        check(fresh.gain == .31f && status->getText() == ready + " | Loaded Previous state",
-              "DAW project restore updates the open editor without file or date metadata");
-        fresh.editorBeingDeleted(editor.get());
-        editor.reset();
-
-        editor.reset(fresh.createEditorAndMakeActive());
-        status = dynamic_cast<juce::Label*>(editor->findChildWithID("status"));
-        check(status && status->getText() == ready + " | Loaded Previous state",
-              "editor opened after DAW restore displays the same notice");
-        fresh.editorBeingDeleted(editor.get());
-
-        juce::AudioBuffer<float> faultAudio(2, 128);
-        juce::MidiBuffer faultMidi;
-        fresh.prepareToPlay(5000, 128);
-        fresh.processBlock(faultAudio, faultMidi);
-        check(!fresh.session.fault && fresh.status().contains("Host sample rate unsupported") &&
-              faultAudio.getMagnitude(0, 128) == 0.f, "unsupported rate is silent with a specific status");
-        fresh.prepareToPlay(48000, 128);
-        const auto recoveredGeneration = fresh.session.audioGeneration();
-        faultMidi.addEvent(juce::MidiMessage::programChange(16, 0), 0);
-        for (int i = 0; i < 450; ++i) fresh.processBlock(faultAudio, faultMidi);
-        faultMidi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8(100)), 0);
-        float peak = 0;
-        for (int i = 0; i < 100; ++i) {
-            fresh.processBlock(faultAudio, faultMidi);
-            peak = std::max(peak, faultAudio.getMagnitude(0, 128));
-        }
-        check(peak > .001f && recoveredGeneration && fresh.session.audioGeneration() == recoveredGeneration &&
-              !fresh.session.fault && !fresh.status().contains("Host sample rate unsupported"),
-              "supported rate resumes the existing instrument without reboot");
-    }
-    for (const auto wrapper : {juce::AudioProcessor::wrapperType_AudioUnit, juce::AudioProcessor::wrapperType_VST3}) {
-        juce::AudioProcessor::setTypeOfNextNewPlugin(wrapper);
-        Processor fallback(settingsFile);
-        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
-        auto missing = decode(savedStandalone);
-        missing.folder = settingsFile.getNonexistentSibling().getFullPathName();
-        const auto badState = encodeSound(missing);
-        fallback.setStateInformation(badState.getData(), int(badState.getSize()));
-        juce::MemoryBlock savedWhileRestoring;
-        fallback.getStateInformation(savedWhileRestoring);
-        check(savedWhileRestoring == badState, "host save during restore preserves the incoming state exactly");
-        awaitBoot(fallback);
-        SoundSource source;
-        check(fallback.session.soundSource(source) && juce::String::fromUTF8(source.directory.data()) == juce::String(romFolder) &&
-              fallback.gain == .75f && fallback.status().contains("Load failed:"),
-              "failed project restore recovers previously configured startup defaults");
-        juce::MemoryBlock afterFailure;
-        fallback.getStateInformation(afterFailure);
-        check(afterFailure == badState, "fallback piano cannot replace a DAW project's unrestored SRAM");
-        fallback.selectFirmware(juce::String(romFolder), 1);
-        juce::MemoryBlock afterWrongRevision;
-        fallback.getStateInformation(afterWrongRevision);
-        check(fallback.status().contains("Saved sound requires firmware 1.02") && !fallback.session.busy &&
-              afterWrongRevision == badState, "wrong revision relink preserves the original project bytes");
-        check(fallback.scanFirmware(romFolder, true).get().matches[missing.revision], "matching firmware found for relink");
-        awaitBoot(fallback);
-        juce::MemoryBlock afterRelink;
-        fallback.getStateInformation(afterRelink);
-        const auto relinked = decode(afterRelink);
-        PanelDisplay relinkedPanel;
-        check(fallback.session.display(relinkedPanel) && relinkedPanel.lcd.row(0).rfind("P-05", 0) == 0 &&
-              fallback.status().contains("Loaded Previous state") && fallback.gain == missing.gain &&
-              relinked.folder == juce::String(romFolder) && relinked.memory &&
-              relinked.revision == missing.revision, "Config relinks the pending native sound and restores its trim");
-
-        fallback.setStateInformation(badState.getData(), int(badState.getSize()));
-        awaitIdle(fallback);
-        check(fallback.status().contains("Load failed:"), "second missing-ROM restore fails on the running instance");
-        fallback.initializeBlank();
-        awaitBoot(fallback);
-        juce::MemoryBlock afterColdBoot;
-        fallback.getStateInformation(afterColdBoot);
-        const auto cold = decode(afterColdBoot);
-        check(afterColdBoot != badState && cold.folder == juce::String(romFolder) && cold.memory &&
-              fallback.session.display(relinkedPanel) && relinkedPanel.lcd.row(0).rfind("P-01: Acoust Piano", 0) == 0,
-              "successful cold boot replaces the pending restore with booted blank SRAM");
-    }
-    {
-        Processor noDefault;
-        auto missing = decode(savedStandalone);
-        missing.folder = settingsFile.getNonexistentSibling().getFullPathName();
-        const auto state = encodeSound(missing);
-        const auto waitForFailure = [&] {
-            awaitIdle(noDefault);
-            check(noDefault.status().contains("Load failed:"),
-                  "missing ROM causes a boot failure");
-        };
-        noDefault.setStateInformation(state.getData(), int(state.getSize()));
-        waitForFailure();
-        noDefault.initializeBlank();
-        waitForFailure();
-        juce::MemoryBlock afterFailedColdBoot;
-        noDefault.getStateInformation(afterFailedColdBoot);
-        check(afterFailedColdBoot == state, "failed cold boot retains the pending restore bytes");
-    }
-    {
-        juce::TemporaryFile missingDefaults(".xml");
-        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
-        Processor restored(missingDefaults.getFile());
-        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
-        restored.setStateInformation(savedStandalone.getData(), int(savedStandalone.getSize()));
-        awaitBoot(restored);
-        check(missingDefaults.getFile().existsAsFile(), "standalone startup seeds missing ROM defaults");
-        const auto saved = decode(savedStandalone);
-        std::unique_ptr<juce::AudioProcessorEditor> editor(restored.createEditorAndMakeActive());
-        auto* status = dynamic_cast<juce::Label*>(editor->findChildWithID("status"));
-        const auto date = juce::Time(saved.savedAtMs).formatted("%d %b %Y %H:%M:%S");
-        check(restored.gain == saved.gain && status && status->getText() ==
-              "U220 Ready | Firmware and sound ROMs Running | Loaded Previous state from " + date,
-              "standalone warm restore displays the original save time beside ready");
-
-        juce::TemporaryFile fixture("Live Set & Sounds.u220state");
-        const auto stateFile = fixture.getFile();
-        check(stateFile.replaceWithData(savedStandalone.getData(), savedStandalone.getSize()), "write state file");
-        check(u220::loadStandaloneStateFile(restored, stateFile), "read state file");
-        awaitBoot(restored);
-        juce::Timer::callPendingTimersSynchronously();
-        check(status->getText() ==
-              "U220 Ready | Firmware and sound ROMs Running | Loaded Previous state from " + stateFile.getFileName(),
-              "manual standalone restore displays filename instead of embedded save time");
-        juce::TemporaryFile oversized(".u220state");
-        juce::MemoryBlock tooBig(maxSavedStateBytes + 1, true);
-        check(oversized.getFile().replaceWithData(tooBig.getData(), tooBig.getSize()), "write oversized state");
-        check(u220::loadStandaloneStateFile(restored, oversized.getFile()) &&
-              restored.status().contains("State size is invalid"), "reject oversized standalone file");
-        restored.editorBeingDeleted(editor.get());
-    }
-    std::cout << "PASS: AU/VST3 fresh and restored editor footers, dated standalone resume and named state-file restore" << std::endl;
-}
-
 void checkCardSession(Processor& processor, const char* romFolder) {
  const auto folder = juce::File(juce::String(romFolder));
  const auto first = folder.getChildFile("roland_u220_waverom4_(sn-u110-08).bin");
@@ -872,7 +353,30 @@ void checkCardSession(Processor& processor, const char* romFolder) {
  std::cout << "PASS: two-slot controls, card worker, duplicate and illegal-image handling, state restore and allocation-free media adoption\n";
 }
 
+#if JUCE_MAC
+void checkHostedClick();
+#endif
 int main(int argc,char**argv){try{check(runStateCodecTests()==0,"state codec tests");juce::ScopedJuceInitialiser_GUI gui;
+#if JUCE_MAC
+ if(argc==2 && std::string_view(argv[1])=="--hosted-click"){checkHostedClick();return 0;}
+#endif
+ if((argc==3 || argc==4) && std::string_view(argv[1])=="--au-direct"){testAuDirectInput(argv[2],argc==4?argv[3]:nullptr);return 0;}
+ if(argc==3 && std::string_view(argv[1])=="--user-defaults"){testUserDefaults(argv[2]);return 0;}
+ if(argc==3 && std::string_view(argv[1])=="--panel-midi"){
+  Processor processor;
+  processor.prepareToPlay(48000,256);
+  processor.selectFirmware(juce::String::fromUTF8(argv[2]),2);
+  const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(20);
+  while(processor.session.busy && std::chrono::steady_clock::now()<deadline)
+   std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  juce::AudioBuffer<float> audio(2,256);
+  juce::MidiBuffer midi;
+  processor.processBlock(audio,midi);
+  check(processor.session.loaded && !processor.session.fault,"firmware ready for panel and MIDI tests");
+  checkMidiOverload(processor,audio);
+  checkPanelChords(processor);
+  return 0;
+ }
  if(argc==3 && std::string_view(argv[1])=="--panel-tap"){checkPausedPanelTap(argv[2]);return 0;}
  if(argc==3 && std::string_view(argv[1])=="--idle-service"){checkIdleService(argv[2]);return 0;}
  if(argc==3 && std::string_view(argv[1])=="--startup"){checkStartupPersistence(argv[2]);return 0;}
@@ -880,7 +384,9 @@ int main(int argc,char**argv){try{check(runStateCodecTests()==0,"state codec tes
  if(argc==3 && std::string_view(argv[1])=="--handoff-timing"){measureIdleHandoff(argv[2]);return 0;}
  if(argc==4 && std::string_view(argv[1])=="--factory-102"){runFactoryHostTest(argv[2],argv[3],false);return 0;}
  checkPanelInputPrecedence();
+ testDefaultStore();
  std::unique_ptr<juce::AudioProcessor> p(new Processor);
+ check(p->getProgramName(0) == "U-220 Emulator", "host program uses public product name");
  p->prepareToPlay(48000,256);juce::AudioBuffer<float>b(2,256);for(int c=0;c<2;++c)juce::FloatVectorOperations::fill(b.getWritePointer(c),1,256);juce::MidiBuffer midi;midi.addEvent(juce::MidiMessage::noteOn(1,60,juce::uint8(100)),12);p->processBlock(b,midi);check(b.getMagnitude(0,256)==0 && midi.isEmpty(),"unloaded shell clears audio and consumes MIDI");
  {
   const auto stereo=juce::AudioChannelSet::stereo();

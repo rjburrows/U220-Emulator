@@ -2,35 +2,45 @@
 #include "StartupSettings.h"
 #include "StandaloneStateFile.h"
 using BootReason = NativeSession::BootReason;
+SavedSound Processor::soundFromSnapshot(const SoundSnapshot& snapshot) const {
+    SavedSound saved;
+    const auto& source = snapshot.source;
+    saved.folder = juce::String::fromUTF8(source.directory.data());
+    saved.revision = source.revision;
+    // A save can land between adoption and the first published block.
+    // Keep the snapshot trim unless the live knob still belongs to its engine.
+    saved.gain = source.gain;
+    if (gainGeneration.load() == source.generation) {
+        const float liveGain = gain.load();
+        if (gainGeneration.load() == source.generation) saved.gain = liveGain;
+    }
+    saved.memory = std::make_shared<u220::BatteryImage>(snapshot.memory);
+    saved.cards = u220::unpackCards(snapshot.cards);
+    return saved;
+}
+
 void Processor::getStateInformation(juce::MemoryBlock& buffer) {
     SavedSound saved;
     {
         std::lock_guard<std::mutex> lock(mutex);
         saved.gain = gain.load();
         const bool unresolved = hasUnresolvedRestore();
+        if (pendingRestore && unresolved) {
+            buffer = pendingRestore->state;
+            return;
+        }
         SoundSnapshot snapshot;
         const bool haveSnapshot = session.snapshot(snapshot);
         // JUCE may save on quit while a restore is still booting. Keep the
         // supplied SRAM until that boot, or a newer successful boot, can replace it.
         if (pendingRestore &&
-            (unresolved || !haveSnapshot || snapshot.source.generation < pendingRestore->generation)) {
+            (!haveSnapshot || snapshot.source.generation < pendingRestore->generation)) {
             buffer = pendingRestore->state;
             return;
         }
         pendingRestore.reset();
         if (haveSnapshot) {
-            const auto& source = snapshot.source;
-            saved.folder = juce::String::fromUTF8(source.directory.data());
-            saved.revision = source.revision;
-            // A save can land between adoption and the first published block.
-            // Keep the snapshot trim unless the live knob still belongs to its engine.
-            saved.gain = source.gain;
-            if (gainGeneration.load() == source.generation) {
-                const float liveGain = gain.load();
-                if (gainGeneration.load() == source.generation) saved.gain = liveGain;
-            }
-            saved.memory = std::make_shared<u220::BatteryImage>(snapshot.memory);
-            saved.cards = u220::unpackCards(snapshot.cards);
+            saved = soundFromSnapshot(snapshot);
             if (wrapperType == wrapperType_Standalone) saved.savedAtMs = juce::Time::currentTimeMillis();
         } else {
             saved.folder = folder;
@@ -45,6 +55,8 @@ void Processor::setStateInformation(const void* data, int size) {
 }
 
 void Processor::restoreState(const void* data, int size, const juce::String& fileName) {
+    const bool startup = wrapperType == wrapperType_Standalone && standaloneStarting.exchange(false);
+    if (startup && fileName.isEmpty() && skipInitialResume) return;
     SavedSound saved;
     juce::String error;
     if (!decodeSound(data, size, saved, error)) {
@@ -55,7 +67,6 @@ void Processor::restoreState(const void* data, int size, const juce::String& fil
     NativeSession::RestoreSource restoreSource;
     juce::MemoryBlock restoreStateImage;
     if (wrapperType == wrapperType_Standalone) {
-        const bool startup = standaloneStarting.exchange(false);
         reason = fileName.isEmpty() ? BootReason::standaloneResume : BootReason::stateFile;
         if (reason == BootReason::stateFile) {
             restoreSource =

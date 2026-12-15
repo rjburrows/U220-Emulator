@@ -1,0 +1,217 @@
+#include "../plugin/Processor.h"
+#include "../plugin/StartupSettings.h"
+#include <iostream>
+#include <thread>
+
+namespace {
+using namespace u220::startup;
+using Action = Processor::DefaultAction;
+using Host = juce::AudioProcessor;
+
+void require(bool ok, const juce::String& detail) {
+    if (!ok) throw std::runtime_error(detail.toStdString());
+}
+
+struct Sandbox {
+    juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getNonexistentChildFile("u220-default-test", "", false);
+    juce::File settings = root.getChildFile("rom-location.xml");
+    ~Sandbox() { root.deleteRecursively(); }
+};
+
+void awaitBoot(Processor& p) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(25);
+    while (p.session.busy && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    require(!p.session.busy && p.status().contains("U220 Ready"), p.status());
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    p.prepareToPlay(48000, 256);
+    p.processBlock(audio, midi);
+}
+
+juce::String patch(Processor& p) {
+    PanelDisplay d;
+    require(p.session.display(d), "display available");
+    return juce::String(d.lcd.row(0).substr(0, 4));
+}
+
+void change(Processor& p, Action action, bool confirm = false) {
+    const auto error = p.changeDefault(action, 2, confirm);
+    require(error.isEmpty(), error);
+}
+
+std::unique_ptr<Processor> create(const Sandbox& box, Host::WrapperType type) {
+    Host::setTypeOfNextNewPlugin(type);
+    auto p = std::make_unique<Processor>(box.settings);
+    Host::setTypeOfNextNewPlugin(Host::wrapperType_Undefined);
+    return p;
+}
+} // namespace
+
+void testDefaultStore() {
+    u220::NativeRoms roms;
+    u220::PcmCardSlots slots;
+    u220::CardImages images;
+    images[0] = std::make_shared<u110::Bytes>(u220::pcmCardSize, 0x55);
+    slots[0].sha256 = std::string(64, 'b');
+    auto decode = [&] { return u220::prepareCardMedia(roms, slots, images); };
+    auto concurrent = std::async(std::launch::async, decode);
+    auto media = decode();
+    require(media->banks[0] && concurrent.get()->banks[0] == media->banks[0],
+            "concurrent instances share decoded PCM card data");
+    Sandbox box;
+    const auto path = UserDefault::path(box.settings, 2);
+    require(box.root.createDirectory().wasOk(), "temporary preference directory");
+    for (const auto& text : {juce::String::repeatedString("x", 8193),
+                             juce::String("<!DOCTYPE U220RomLocation><U220RomLocation folder='/tmp' revision='2'/>"),
+                             juce::String("<U220RomLocation folder='relative' revision='2'/>")}) {
+        require(box.settings.replaceWithText(text) && !readRoms(box.settings), "reject invalid preferences");
+    }
+    require(writeRoms(box.settings, box.root.getFullPathName(), 2) && readRoms(box.settings).has_value(),
+            "valid preferences after rejection");
+    UserDefault store(path);
+    SavedSound sound, decoded;
+    require(!store.read(2, decoded).exists, "missing default");
+    sound.savedAtMs = 123456;
+    sound.memory = std::make_shared<u220::BatteryImage>();
+    sound.gain = .42f;
+    sound.cards[0].path = box.root.getChildFile("test.bin").getFullPathName().toStdString();
+    sound.cards[0].number = 8;
+    sound.cards[0].sha256 = std::string(64, 'a');
+    require(store.write(sound, true).isEmpty(), "save synthetic default");
+    auto info = store.read(2, decoded);
+    require(info.valid && info.enabled && info.savedAt == sound.savedAtMs && decoded.gain == sound.gain &&
+                decoded.cards[0].path == sound.cards[0].path &&
+                decoded.cards[0].sha256 == sound.cards[0].sha256,
+            "validated gain, timestamp and PCM references");
+    require(!store.read(1, decoded).valid && !UserDefault::path(box.settings, 1).exists(),
+            "revision isolation");
+    juce::MemoryBlock bytes;
+    require(path.loadFileAsData(bytes), "read versioned state");
+    for (const auto index : {5, 10, int(bytes.getSize()) - 1}) {
+        auto bad = bytes;
+        bad[index] ^= 1;
+        require(path.replaceWithData(bad.getData(), bad.getSize()) &&
+                    store.read(2, decoded).error.contains("checksum"), "detect mode, payload and digest edits");
+    }
+    auto legacy = encodeSound(sound);
+    const char mode = 1;
+    legacy.insert(&mode, 1, 0);
+    require(path.replaceWithData(legacy.getData(), legacy.getSize()) &&
+                store.read(2, decoded).enabled && decoded.gain == sound.gain, "legacy 0.0.41 default");
+    require(store.write(sound, false).isEmpty() && !store.read(2, decoded).enabled,
+            "upgrade legacy default on next write");
+    sound.memory.reset();
+    require(store.write(sound, true).isNotEmpty() && store.read(2, decoded).valid,
+            "failed write preserves default");
+    juce::MemoryBlock oversized(maxSavedStateBytes + 128, true);
+    require(path.replaceWithData(oversized.getData(), oversized.getSize()) &&
+                store.read(2, decoded).error.contains("length"), "bounded default file");
+    require(path.replaceWithText("bad") && !store.read(2, decoded).valid, "reject damaged state");
+}
+
+void testUserDefaults(const char* folder) {
+    Sandbox box;
+    require(writeRoms(box.settings, juce::String::fromUTF8(folder), 2), "write temporary ROM preference");
+    auto first = create(box, Host::wrapperType_AudioUnit);
+    awaitBoot(*first);
+    first->gain = .29f;
+    juce::MemoryBlock project;
+    first->getStateInformation(project);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::programChange(16, 4), 0);
+    for (int i = 0; i < 500; ++i)
+        first->processBlock(audio, midi);
+    require(patch(*first) == "P-05", "selected patch before save");
+    first->gain = .46f;
+    const juce::uint8 request[]{0xf0, 0x41, 0x10, 0x2b, 0x11, 0, 0, 0, 0, 0, 0x10, 0x70, 0xf7};
+    midi.addEvent(request, sizeof request, 0);
+    first->processBlock(audio, midi);
+    require(first->changeDefault(Action::save, 2).isNotEmpty() && !first->defaultInfo(2).exists,
+            "submitted host SysEx still blocks saving");
+    for (int i = 0; i < 100; ++i) first->processBlock(audio, midi);
+    change(*first, Action::save);
+    require(first->defaultInfo(2).enabled && !first->defaultInfo(1).exists, "save enables matching revision");
+    require(first->changeDefault(Action::save, 2).isNotEmpty() &&
+                first->changeDefault(Action::clear, 2).isNotEmpty() &&
+                first->changeDefault(Action::restore, 2).isNotEmpty(),
+            "confirmation required");
+    for (auto host : {Host::wrapperType_AudioUnit, Host::wrapperType_VST3, Host::wrapperType_Standalone}) {
+        auto p = create(box, host);
+        awaitBoot(*p);
+        require(p->gain == .46f && patch(*p) == "P-05" && p->status().contains("Loaded User Default"),
+                "shared startup patch and gain: " + patch(*p) + " " + p->status());
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditorAndMakeActive());
+        dynamic_cast<juce::Button*>(editor->findChildWithID("menu.config"))->onClick();
+        auto* config = editor->findChildWithID("settings.dialog")->findChildWithID("settings.page.0");
+        require(
+            config && config->findChildWithID("default.save") && config->findChildWithID("default.clear") &&
+                config->findChildWithID("default.restore") && config->findChildWithID("default.mode") &&
+                (bool(config->findChildWithID("default.standalone")) == (host == Host::wrapperType_Standalone)),
+            "Config controls follow wrapper");
+        p->editorBeingDeleted(editor.get());
+        editor.reset();
+        p->setStateInformation(project.getData(), int(project.getSize()));
+        awaitBoot(*p);
+        require(p->gain == .29f && patch(*p) == "P-01" && p->status().contains("Loaded Previous state"),
+                "host recall or resume takes priority");
+        if (host == Host::wrapperType_Standalone) require(p->setResumeOnLaunch(false), "disable resume");
+    }
+    auto standalone = create(box, Host::wrapperType_Standalone);
+    standalone->setStateInformation(project.getData(), int(project.getSize()));
+    awaitBoot(*standalone);
+    require(standalone->gain == .46f, "ignore automatic resume when disabled");
+    standalone->restoreState(project.getData(), int(project.getSize()), "manual.state");
+    awaitBoot(*standalone);
+    require(standalone->gain == .29f && standalone->status().contains("manual.state"), "explicit load wins");
+    require(standalone->setResumeOnLaunch(true), "restore resume preference");
+    auto race = create(box, Host::wrapperType_VST3);
+    race->setStateInformation(project.getData(), int(project.getSize()));
+    awaitBoot(*race);
+    require(race->gain == .29f && first->gain == .46f, "early project recall and independent instances");
+    const auto before = race->defaultInfo(2);
+    change(*first, Action::disable);
+    require(race->changeDefault(Action::clear, 2, true, &before).isNotEmpty() &&
+                first->defaultInfo(2).valid, "stale confirmation must not clear another instance's changes");
+    auto blank = create(box, Host::wrapperType_AudioUnit);
+    awaitBoot(*blank);
+    require(patch(*blank) == "P-01" && first->defaultInfo(2).valid, "disabled default retained");
+    change(*blank, Action::restore, true);
+    awaitBoot(*blank);
+    require(patch(*blank) == "P-05" && !blank->defaultInfo(2).enabled, "manual restore while disabled");
+    change(*first, Action::enable);
+    blank->initializeBlank();
+    awaitBoot(*blank);
+    require(patch(*blank) == "P-01" && first->defaultInfo(2).enabled, "cold boot leaves default intact");
+    require(UserDefault::path(box.settings, 2).replaceWithText("truncated"), "corrupt test fixture");
+    auto fallback = create(box, Host::wrapperType_Standalone);
+    awaitBoot(*fallback);
+    require(patch(*fallback) == "P-01" && fallback->status().contains("User default invalid"),
+            "warn and initialise");
+    SavedSound rejected;
+    rejected.memory = std::make_shared<u220::BatteryImage>();
+    rejected.savedAtMs = 123456;
+    rejected.gain = .12f;
+    require(UserDefault(UserDefault::path(box.settings, 2)).write(rejected, true).isEmpty(),
+            "create structurally valid uninitialized SRAM");
+    Sandbox fresh;
+    require(UserDefault(UserDefault::path(fresh.settings, 2)).write(rejected, true).isEmpty(),
+            "create default before ROM selection");
+    auto retry = create(fresh, Host::wrapperType_VST3);
+    require(retry->scanFirmware(folder, true).get().error.empty(), "inspect ROMs for fallback");
+    awaitBoot(*retry);
+    require(retry->status().contains("User default invalid") && retry->gain != rejected.gain,
+            "rejected retained boot reuses inspected ROMs for blank initialization");
+    change(*first, Action::save, true);
+    // The LCD may still show the temporary response to the read request.
+    // Compare the entire live instrument image across Clear instead.
+    SoundSnapshot prior, after;
+    require(first->session.snapshot(prior), "capture live memory before clear");
+    change(*first, Action::clear, true);
+    require(!first->defaultInfo(2).exists && first->session.snapshot(after) &&
+                prior.memory == after.memory && prior.source.generation == after.source.generation &&
+                prior.source.gain == after.source.gain, "clear preserves active sounds");
+    std::cout << "PASS: shared startup defaults, host recall, resume, manual load, cold boot and recovery\n";
+}

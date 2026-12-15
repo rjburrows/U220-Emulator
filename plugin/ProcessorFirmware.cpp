@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "BootPolicy.h"
 #include "catalog.h"
 using BootReason = NativeSession::BootReason;
 void Processor::bootFromConfig(const juce::String& path, unsigned rev,
@@ -39,6 +40,10 @@ void Processor::selectFirmware(const juce::String& path, unsigned rev) {
 }
 
 std::uint64_t Processor::submitBoot(NativeSession::BootRequest request) {
+    if (u220::startup::readsDefault(request.reason, bool(request.memory))) {
+        request.defaultPath =
+            u220::startup::UserDefault::path(settingsPath, request.revision).getFullPathName().toStdString();
+    }
     ++configurationRevision;
     if (request.reason != BootReason::warm) {
         folder = juce::String(request.folder);

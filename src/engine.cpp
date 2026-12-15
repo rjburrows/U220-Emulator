@@ -58,13 +58,13 @@ std::shared_ptr<const NativeRoms> prepareRoms(const std::filesystem::path& path,
     // Every folder must pass the catalog checks, even when the decoded bytes are shared.
     const auto specs = catalog(revision);
     // All supported revisions use the same six pinned wave ROMs.
-    static std::mutex cacheMutex;
+    // Serialize only the first wave preparation. Following sessions still
+    // verify every file, but need only retain their firmware image.
+    static std::mutex prepareMutex;
     static std::weak_ptr<const u110::Bytes> cachedWaves;
-    std::shared_ptr<const u110::Bytes> waves;
-    {
-        const std::lock_guard<std::mutex> lock(cacheMutex);
-        waves = cachedWaves.lock();
-    }
+    std::unique_lock<std::mutex> firstLoad(prepareMutex);
+    auto waves = cachedWaves.lock();
+    if (waves) firstLoad.unlock();
     const auto retainUpTo = waves ? specs.front().size : pcmCardSize;
     auto images = inspection ? inspection->take(specs, retainUpTo)
                              : u110::RomInspection(path, specs, retainUpTo).take(specs, retainUpTo);
@@ -78,16 +78,12 @@ std::shared_ptr<const NativeRoms> prepareRoms(const std::filesystem::path& path,
         return roms;
     }
 
-    const std::lock_guard<std::mutex> lock(cacheMutex);
-    roms->decodedWaves = cachedWaves.lock();
-    if (!roms->decodedWaves) {
-        auto waves = std::make_shared<u110::Bytes>(waveAddressSpace, 0xff);
-        for (unsigned chip = 0; chip < std::size(placement); ++chip)
-            for (unsigned address = 0; address < pcmCardSize; ++address)
-                (*waves)[placement[chip] + address] = dataByte(images[chip + 1].bytes[dumpOffset(address)]);
-        cachedWaves = waves;
-        roms->decodedWaves = std::move(waves);
-    }
+    auto decoded = std::make_shared<u110::Bytes>(waveAddressSpace, 0xff);
+    for (unsigned chip = 0; chip < std::size(placement); ++chip)
+        for (unsigned address = 0; address < pcmCardSize; ++address)
+            (*decoded)[placement[chip] + address] = dataByte(images[chip + 1].bytes[dumpOffset(address)]);
+    cachedWaves = decoded;
+    roms->decodedWaves = std::move(decoded);
     return roms;
 }
 std::unique_ptr<CardMedia> prepareCardMedia(const NativeRoms&, const PcmCardSlots& slots,
@@ -96,19 +92,24 @@ std::unique_ptr<CardMedia> prepareCardMedia(const NativeRoms&, const PcmCardSlot
     media->assignments = packCards(slots);
     media->revision = revision;
 
-    static std::mutex cacheMutex;
-    static std::unordered_map<std::string, std::weak_ptr<const u110::Bytes>> cache;
-    const std::lock_guard<std::mutex> lock(cacheMutex);
-    for (auto it = cache.begin(); it != cache.end();) {
-        if (it->second.expired())
-            it = cache.erase(it);
-        else
-            ++it;
-    }
+    // Independent cards can decode in parallel. Identical fingerprints share
+    // a lock and a weak entry so the last instance releases the decoded bank.
+    struct CardCache {
+        std::mutex mutex;
+        std::unordered_map<std::string, std::weak_ptr<const u110::Bytes>> banks;
+    };
+    static std::array<CardCache, 8> caches;
     for (unsigned slot = 0; slot < images.size(); ++slot) {
         if (!images[slot]) continue;
         media->present |= 1u << slot;
         const auto& identity = slots[slot].sha256;
+        auto& bucket = caches[std::hash<std::string>{}(identity) % caches.size()];
+        const std::lock_guard<std::mutex> lock(bucket.mutex);
+        auto& cache = bucket.banks;
+        for (auto it = cache.begin(); it != cache.end();) {
+            if (it->second.expired()) it = cache.erase(it);
+            else ++it;
+        }
         if (!identity.empty()) media->banks[slot] = cache[identity].lock();
         if (media->banks[slot]) continue;
         auto decoded = std::make_shared<u110::Bytes>(pcmCardSize);

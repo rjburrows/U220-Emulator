@@ -9,8 +9,8 @@ Firmware ownership
 ProcessorAudio.cpp serializes processBlock, prepareToPlay, releaseResources
 and the idle loop with firmwareMutex. The host announces its arrival before
 locking. The idle worker only tries the lock and checks again after acquiring
-it. It advances a 10 ms quantum in slices of one quarter of a host block,
-clamped to 8–64 frames. A new callback can still wait for an in-flight slice.
+it. It advances a 10 ms quantum in slices of one eighth of a host block,
+clamped to 4–32 frames. A new callback can still wait for an in-flight slice.
 The timing harness measures this delay separately from total rendering time.
 
 Only the firmware owner consumes panel commands, changes the active engine,
@@ -54,3 +54,21 @@ The file pool handles ROM inspection and capture export. The message thread
 polls futures without waiting. The editor owns its controls and only consumes
 published display state. The processor stops and joins the idle thread and
 finishes file work before destroying the sessions they use.
+
+Startup defaults
+Config uses the session snapshot to save sound memory. Explicit changes
+are serialized across processes and writes use a verified temporary file
+before replacement. Startup reads and validates the selected default on
+the boot worker. Host recall supersedes a pending startup through the boot
+generation check. The audio callback does no default file I/O.
+
+ProcessorIdle.cpp keeps a one-second panel tail and a 500 ms MIDI tail and extends it while
+the UART, audition, MIDI recovery or transfer guard needs service. A new
+host callback announces priority before acquiring the firmware mutex.
+The firmware owner closes the transfer guard before popping a packet.
+Only that owner checks UART, SRAM revision and mailbox publication.
+Config checks the gate before and after copying a snapshot.
+
+BootPolicy.h defines which requests may read a user default. A rejected
+automatic retained boot can retry blank memory using the same verified ROMs.
+Manual restore, project restore and engine faults never use that retry.

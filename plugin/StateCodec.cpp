@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <tuple>
+#include <string_view>
 
 namespace {
 constexpr auto stateTag = "U220Prototype";
@@ -103,14 +104,26 @@ bool decodeSound(const void* data, int count, SavedSound& result, juce::String& 
     };
     if (!data || count <= 0 || count > maxSavedStateBytes) return reject("State size is invalid");
 
+    // JUCE uses an eight-byte binary header. Valid snapshots have a root,
+    // at most two card elements and no DTD. Limit nesting before XML parsing.
+    if (count <= 8) return reject("State header is incomplete");
+    const std::string_view body(static_cast<const char*>(data) + 8, std::size_t(count - 8));
+    if (body.find("<!") != std::string_view::npos || std::count(body.begin(), body.end(), '<') > 7)
+        return reject("Unexpected state markup");
     const auto xml = juce::AudioProcessor::getXmlFromBinary(data, count);
     if (!xml || !xml->hasTagName(stateTag)) return reject("State format is invalid");
 
+    for (const auto* name : {"schema", "revision", "ramBytes"}) {
+        if (!xml->hasAttribute(name)) continue;
+        const auto value = xml->getStringAttribute(name);
+        if (value.isEmpty() || value.length() > 5 || !value.containsOnly("0123456789"))
+            return reject("Invalid numeric state field");
+    }
     const int schema = xml->getIntAttribute("schema", 1);
     const int revision = xml->getIntAttribute("revision", 2);
     const double gain = xml->getDoubleAttribute("gain", .75);
-    if (schema < 1 || schema > currentSchema || revision < 0 || revision > 2 || !std::isfinite(gain) ||
-        gain < 0 || gain > 1)
+    if (schema < 1 || schema > currentSchema || revision < 0 || std::size_t(revision) >= u220::firmwareCatalog().size() ||
+        !std::isfinite(gain) || gain < 0 || gain > 1)
         return reject("Unsupported state version or settings");
 
     SavedSound candidate;

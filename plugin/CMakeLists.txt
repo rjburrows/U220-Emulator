@@ -10,8 +10,8 @@ juce_add_plugin(U220Emulator COMPANY_NAME "MIDI Vintage"
  COPY_PLUGIN_AFTER_BUILD FALSE FORMATS ${formats})
 include(../cmake/StandaloneStateFile.cmake)
 target_sources(U220Emulator PRIVATE
-    Processor.cpp ProcessorAudio.cpp ProcessorFirmware.cpp ProcessorState.cpp
-    FrontPanelEditor.cpp EditorSettings.cpp
+    Processor.cpp ProcessorIdle.cpp ProcessorDefaults.cpp ProcessorAudio.cpp ProcessorFirmware.cpp ProcessorState.cpp
+    FrontPanelEditor.cpp EditorSettings.cpp EditorDefaults.cpp
     NativeSession.cpp StateCodec.cpp NativeSysexPorts.cpp MidiBackend.cpp)
 if(APPLE)
     set_property(SOURCE MidiBackend.cpp APPEND PROPERTY COMPILE_OPTIONS -fblocks)
@@ -21,16 +21,36 @@ target_compile_features(U220Emulator PRIVATE cxx_std_20)
 target_compile_definitions(U220Emulator PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(U220Emulator PRIVATE u220_core juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
 if(BUILD_TESTING)
- add_executable(u220_shell_test ../tests/shell_test.cpp ../tests/state_codec_test.cpp
-  ../tests/factory_host_test.cpp ../tests/native_sysex_test.cpp)
+ add_executable(u220_shell_test ../tests/shell_test.cpp ../tests/audio_handoff_test.cpp
+  ../tests/startup_test.cpp ../tests/editor_test.cpp ../tests/state_codec_test.cpp
+  ../tests/factory_host_test.cpp ../tests/native_sysex_test.cpp ../tests/user_default_test.cpp)
  target_compile_features(u220_shell_test PRIVATE cxx_std_20)
  target_link_libraries(u220_shell_test PRIVATE U220Emulator u220_core juce::juce_audio_utils)
  add_test(NAME u220_shell COMMAND u220_shell_test)
  if(U220_TEST_ROM_DIR)
   add_test(NAME u220_startup_recovery COMMAND u220_shell_test --startup "${U220_TEST_ROM_DIR}")
+  add_test(NAME u220_user_defaults COMMAND u220_shell_test --user-defaults "${U220_TEST_ROM_DIR}")
   add_test(NAME u220_idle_handoff COMMAND u220_shell_test --idle-service "${U220_TEST_ROM_DIR}")
   add_test(NAME u220_paused_panel COMMAND u220_shell_test --panel-tap "${U220_TEST_ROM_DIR}")
-  set_tests_properties(u220_startup_recovery u220_idle_handoff u220_paused_panel
+  add_test(NAME u220_panel_midi COMMAND u220_shell_test --panel-midi "${U220_TEST_ROM_DIR}")
+  add_test(NAME u220_au_direct COMMAND u220_shell_test --au-direct "${U220_TEST_ROM_DIR}")
+  set(U220_TEST_SYSEX_MIDI "" CACHE FILEPATH "Optional external U-220 recorded MIDI fixture")
+  if(U220_TEST_SYSEX_MIDI AND NOT EXISTS "${U220_TEST_SYSEX_MIDI}")
+   message(WARNING "Recorded AU test fixture missing: ${U220_TEST_SYSEX_MIDI}. Set U220_TEST_SYSEX_MIDI to an existing MIDI file.")
+  endif()
+  if(U220_TEST_SYSEX_MIDI)
+   add_test(NAME u220_au_recorded COMMAND u220_shell_test --au-direct "${U220_TEST_ROM_DIR}" "${U220_TEST_SYSEX_MIDI}")
+   set_tests_properties(u220_au_recorded PROPERTIES LABELS rom TIMEOUT 120)
+  endif()
+  set_tests_properties(u220_user_defaults u220_au_direct u220_startup_recovery u220_idle_handoff u220_paused_panel u220_panel_midi
    PROPERTIES LABELS rom TIMEOUT 120)
  endif()
+endif()
+if(APPLE AND BUILD_TESTING)
+    target_sources(u220_shell_test PRIVATE ../tests/hosted_click_mac.mm)
+    add_test(NAME u220_hosted_click COMMAND u220_shell_test --hosted-click)
+endif()
+
+if(APPLE)
+    include(../cmake/HostedMouse.cmake)
 endif()

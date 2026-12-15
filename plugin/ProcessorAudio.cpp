@@ -5,9 +5,6 @@
 namespace {
 constexpr unsigned hostEventLimit = 512;
 using Clock = std::chrono::steady_clock;
-using namespace std::chrono_literals;
-constexpr auto idleQuantum = 10ms;
-constexpr auto idleTail = 1s;
 
 std::int64_t clockMs() noexcept {
     return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
@@ -21,7 +18,7 @@ void Processor::enableIdleService() {
 }
 
 int Processor::idleSliceSize(int hostFrames) noexcept {
-    return hostFrames > 0 ? std::clamp(hostFrames / 4, 8, maxIdleSliceFrames) : maxIdleSliceFrames;
+    return hostFrames > 0 ? std::clamp(hostFrames / 8, 4, maxIdleSliceFrames) : maxIdleSliceFrames;
 }
 
 void Processor::prepareToPlay(double rate, int maximumBlockSize) {
@@ -61,6 +58,8 @@ void Processor::beginAudioBlock() noexcept {
     sysexPorts.audioGeneration(generation);
     if (audioGeneration != generation) {
         audioGeneration = generation;
+        settling.store(false);
+        quietFrames = 0;
         if (generation && idleEnabled.load()) {
             cleanupGeneration.store(generation, std::memory_order_release);
             idleWake.notify();
@@ -146,6 +145,11 @@ void Processor::deliverHostMidi(RenderBlock& block, int samples, const juce::Mid
     unsigned events = 0;
     for (const auto event : midi) {
         if (!audioGeneration || midiRecovery != MidiRecovery::none) break;
+        // Logic can mirror the direct IAC stream as duplicate or incomplete AU events.
+        // Exclude those before accounting, rendering, validation or queueing.
+        if (wrapperType == wrapperType_AudioUnit && event.numBytes > 0 &&
+            (event.data[0] == 0xf0 || event.data[0] == 0xf7) && sysexPorts.directInputSelected())
+            continue;
         if (events++ == hostEventLimit) {
             recoverMidiOverload();
             break;
@@ -160,68 +164,18 @@ void Processor::deliverHostMidi(RenderBlock& block, int samples, const juce::Mid
     }
 }
 
-bool Processor::hasIdleWork() const noexcept {
-    return session.needsFirmwareService() || sysexPorts.hasPendingInput() || audition.load() ||
-           pendingFirmwareTail.load(std::memory_order_relaxed);
-}
-
-void Processor::releaseCompletedRestore() {
-    const auto adopted = cleanupGeneration.exchange(0, std::memory_order_acquire);
-    if (!adopted) return;
-    // Never destroy the serialized state or SRAM allocation on the audio thread.
-    std::lock_guard<std::mutex> lock(mutex);
-    if (!pendingRestore || adopted < pendingRestore->generation || hasUnresolvedRestore()) return;
-    SoundSource current;
-    if (session.soundSource(current) && current.generation >= adopted) pendingRestore.reset();
-}
-
-void Processor::idleLoop() {
-    auto serviceUntil = Clock::time_point::min();
-    auto nextSlice = Clock::now();
-    while (!stopIdle.load(std::memory_order_relaxed)) {
-        releaseCompletedRestore();
-        const auto now = Clock::now();
-        if (!hasIdleWork() && now >= serviceUntil) {
-            idleWake.wait();
-            continue;
-        }
-        const auto last = lastHostBlock.load(std::memory_order_acquire);
-        const auto threshold = idleThresholdMs.load();
-        const auto idleAt = Clock::time_point(std::chrono::milliseconds(last + threshold));
-        if (now < idleAt || now < nextSlice) {
-            idleWake.waitUntil(std::max(idleAt, nextSlice));
-            continue;
-        }
-        if (hasIdleWork()) serviceUntil = now + idleTail;
-        nextSlice = now + idleQuantum;
-        int remaining = 0;
-        do {
-            if (hostWaiting.load(std::memory_order_acquire)) break;
-            std::unique_lock<std::mutex> lock(firmwareMutex, std::try_to_lock);
-            if (!lock || hostWaiting.load(std::memory_order_acquire) ||
-                clockMs() - lastHostBlock.load(std::memory_order_acquire) < threshold)
-                break;
-            if (!remaining) remaining = int(hostRate / 100.);
-            const int count = std::min(remaining, idleSliceFrames);
-            if (!beginFirmwareBlock()) break;
-            if (!audioGeneration) break;
-            juce::ScopedNoDenormals noDenormals;
-            RenderBlock block;
-            renderUntil(block, count);
-            finishFirmwareBlock(block, count);
-            if (sysexRemaining > 0 || auditionRemaining >= 0 || !session.midiInputEmpty())
-                serviceUntil = now + idleTail;
-            remaining -= count;
-        } while (remaining > 0 && !stopIdle.load(std::memory_order_relaxed));
-    }
-}
-
 void Processor::deliverDueSysex() noexcept {
     if (sysexRemaining > 0 || midiRecovery != MidiRecovery::none) return;
 
     if (!sysexPorts.hasPendingInput()) return;
     NativeSysexPorts::Packet packet;
-    if (!sysexPorts.popInput(packet)) return;
+    // Close the gate before removing the final queued packet.
+    const bool alreadySettling = settling.exchange(true);
+    if (!sysexPorts.popInput(packet)) {
+        if (!alreadySettling) settling.store(false);
+        return;
+    }
+    quietFrames = 0;
     const bool accepted = session.midi(packet.bytes.data(), packet.size);
     sysexPorts.finishInput(packet, accepted);
     if (!accepted) recoverMidiOverload();
@@ -256,6 +210,25 @@ void Processor::renderUntil(RenderBlock& block, int end) noexcept {
     }
 }
 
+void Processor::updateTransferGate(int samples) noexcept {
+    if (!settling.load(std::memory_order_relaxed)) return;
+    // Firmware housekeeping changes RAM even at rest. Wait for the UART
+    // and pacing, then require a current publication after the settling window.
+    constexpr double settleSeconds = .120;
+    if (sysexRemaining > 0 || !session.midiInputEmpty() || midiRecovery != MidiRecovery::none) {
+        quietFrames = 0;
+        return;
+    }
+    if (quietFrames == 0) {
+        // Start at the next block boundary. This block may contain the final byte.
+        quietFrames = int(std::ceil(hostRate * settleSeconds));
+        return;
+    }
+    quietFrames = std::max(1, quietFrames - samples);
+    if (quietFrames == 1 && session.soundPublished())
+        settling.store(false, std::memory_order_release);
+}
+
 void Processor::finishFirmwareBlock(RenderBlock& block, int samples) noexcept {
     if (session.takeMidiOutOverflow()) sysexPorts.outputOverflow();
     std::array<std::uint8_t, 4096> outgoing;
@@ -285,8 +258,9 @@ void Processor::finishFirmwareBlock(RenderBlock& block, int samples) noexcept {
         }
     }
     session.publish(target);
+    updateTransferGate(samples);
     const bool tail = audioGeneration && !session.fault.load() &&
-                      (auditionRemaining >= 0 || sysexRemaining > 0 || !session.midiInputEmpty() ||
+                      (settling.load(std::memory_order_relaxed) || auditionRemaining >= 0 || sysexRemaining > 0 || !session.midiInputEmpty() ||
                        midiRecovery != MidiRecovery::none);
     if (tail && !pendingFirmwareTail.exchange(tail, std::memory_order_relaxed)) idleWake.notify();
     if (!tail) pendingFirmwareTail.store(false, std::memory_order_relaxed);

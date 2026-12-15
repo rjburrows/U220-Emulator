@@ -2,6 +2,7 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <optional>
+#include "catalog.h"
 
 namespace u220::startup {
 struct RomLocation {
@@ -17,13 +18,29 @@ inline juce::File romSettingsFile() {
 }
 
 inline std::optional<RomLocation> readRoms(const juce::File& file) {
-    if (file == juce::File{} || file.getSize() > 8192) return std::nullopt;
-    const auto xml = juce::parseXML(file);
+    constexpr int limit = 8192;
+    if (file == juce::File{} || !file.existsAsFile()) return std::nullopt;
+    juce::FileInputStream stream(file);
+    if (!stream.openedOk()) return std::nullopt;
+    const auto length = stream.getTotalLength();
+    if (length <= 0 || length > limit) return std::nullopt;
+    juce::MemoryBlock bytes;
+    if (stream.readIntoMemoryBlock(bytes, limit + 1) != length || stream.getStatus().failed())
+        return std::nullopt;
+    const auto* data = static_cast<const char*>(bytes.getData());
+    if (!juce::CharPointer_UTF8::isValidString(data, int(length))) return std::nullopt;
+    const auto text = juce::String::fromUTF8(data, int(length));
+    // The preference contains one element, optionally preceded by the XML header.
+    if (text.getNumBytesAsUTF8() != size_t(length) || text.contains("<!") ||
+        text.retainCharacters("<").length() > 3)
+        return std::nullopt;
+    const auto xml = juce::parseXML(text);
     if (!xml || !xml->hasTagName("U220RomLocation")) return std::nullopt;
     auto folder = xml->getStringAttribute("folder");
     const auto revision = xml->getStringAttribute("revision");
     if (!juce::File::isAbsolutePath(folder) || folder.getNumBytesAsUTF8() >= 1024 ||
-        (revision != "0" && revision != "1" && revision != "2"))
+        (revision.length() != 1 || !revision.containsOnly("0123456789") ||
+         unsigned(revision.getIntValue()) >= u220::firmwareCatalog().size()))
         return std::nullopt;
     return RomLocation{std::move(folder), unsigned(revision.getIntValue())};
 }
