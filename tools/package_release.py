@@ -11,6 +11,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
@@ -195,10 +196,38 @@ def checksums(root, paths, target):
                               for p in sorted(paths) if p.is_file()), encoding="utf-8")
 
 
+def verify_juce_archive(archive, tree, baseline):
+    """Check the pinned offline archive and every file in the build dependency."""
+    if digest(archive) != baseline["archive_sha256"]:
+        raise ValueError("JUCE archive checksum mismatch")
+    files = {}
+    for path in tree.rglob("*"):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise ValueError("Unexpected entry in JUCE tree")
+        if path.is_file():
+            files[path.relative_to(tree).as_posix()] = path
+    if len(files) != baseline["source_files"]:
+        raise ValueError("JUCE file count mismatch")
+    prefix = "JUCE-" + baseline["version"] + "/"
+    with tarfile.open(archive, "r:gz") as source:
+        for entry in source:
+            if entry.isdir():
+                continue
+            path = files.pop(entry.name.removeprefix(prefix), None)
+            if not entry.isfile() or not entry.name.startswith(prefix) or path is None:
+                raise ValueError("Unexpected JUCE archive member")
+            with source.extractfile(entry) as stream:
+                if stream.read() != path.read_bytes():
+                    raise ValueError("JUCE source mismatch: " + entry.name)
+    if files:
+        raise ValueError("Unverified files in JUCE tree")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", required=True, type=Path)
     parser.add_argument("--installers", action="store_true", help="produce installer and ZIP instead of dry run")
+    parser.add_argument("--juce-archive", type=Path, help="verify offline JUCE against the pinned archive")
     args = parser.parse_args()
     build = args.build.resolve()
     if sys.platform not in ("darwin", "win32"):
@@ -223,7 +252,12 @@ def main():
             raise ValueError("Use a clean release build without private fixtures or sanitizers")
         home = Path(re.search(r"^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$", cache, re.M)[1])
         juce = Path(re.search(r"^U220_JUCE_SOURCE_DIR:PATH=(.+)$", cache, re.M)[1])
-        if home.resolve() != REPO or run("git", "rev-parse", "HEAD", cwd=juce) != baseline["commit"] or run(
+        if home.resolve() != REPO:
+            raise ValueError("Build belongs to a different source checkout")
+        if args.juce_archive:
+            verify_juce_archive(args.juce_archive, juce.resolve(), baseline)
+            report["juce_archive_sha256"] = baseline["archive_sha256"]
+        elif run("git", "rev-parse", "HEAD", cwd=juce) != baseline["commit"] or run(
                 "git", "status", "--porcelain", cwd=juce):
             raise ValueError("Use this checkout and a clean pinned JUCE checkout")
     with tempfile.TemporaryDirectory(prefix="u220-preview-") as tmp:

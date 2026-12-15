@@ -59,6 +59,9 @@ jobs:
           Split-Path $innoCompiler | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Package installers and ZIPs
         run: python -B tools/package_release.py --build build/release --installers
+      - name: Expand and verify macOS package
+        if: runner.os == 'macOS'
+        run: python -B tools/verify_macos_package.py build/release/packages
       - uses: actions/upload-artifact@v6
         with:
           name: U220Emulator-${{ runner.os }}

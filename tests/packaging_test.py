@@ -58,6 +58,23 @@ class Packaging(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected Windows"):
             self.stage_windows()
 
+    def test_offline_dependency(self):
+        tree = self.root / "dependency"
+        tree.mkdir()
+        source = tree / "test.h"
+        source.write_bytes(b"original")
+        archive = self.root / "source.tar.gz"
+        with pkg.tarfile.open(archive, "w:gz") as out:
+            out.add(source, "JUCE-1/test.h")
+        baseline = dict(archive_sha256=pkg.digest(archive), source_files=1, version="1")
+        pkg.verify_juce_archive(archive, tree, baseline)
+        source.write_bytes(b"modified")
+        with self.assertRaisesRegex(ValueError, "source mismatch"):
+            pkg.verify_juce_archive(archive, tree, baseline)
+        archive.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+            pkg.verify_juce_archive(archive, tree, baseline)
+
     def test_installer_identity(self):
         recipe = (pkg.REPO / "packaging/windows/U220Emulator.iss").read_text()
         self.assertIn("AppId={{B95D1747-9FF2-46ED-AFC8-728B648B89A2}", recipe)
