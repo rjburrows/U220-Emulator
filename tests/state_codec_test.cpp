@@ -3,7 +3,8 @@
 #include <limits>
 static void check(bool b,const char* s){if(!b)throw std::runtime_error(s);}
 int runStateCodecTests(){try{
- SavedSound source;source.folder="/tmp/u220-owned-roms";source.revision=1;source.gain=.4f;auto ram=std::make_shared<u220::BatteryImage>();for(unsigned i=0;i<ram->size();++i)(*ram)[i]=std::uint8_t(i*37u);source.memory=ram;
+ const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
+ SavedSound source;source.folder=temp.getChildFile("u220-owned-roms").getFullPathName();source.revision=1;source.gain=.4f;auto ram=std::make_shared<u220::BatteryImage>();for(unsigned i=0;i<ram->size();++i)(*ram)[i]=std::uint8_t(i*37u);source.memory=ram;
  auto raw=encodeSound(source);SavedSound decoded;juce::String error;check(decodeSound(raw.getData(),int(raw.getSize()),decoded,error),"valid state");check(decoded.folder==source.folder && decoded.revision==1 && decoded.gain==source.gain && *decoded.memory==*ram,"exact sound payload roundtrip");
  auto original=juce::AudioProcessor::getXmlFromBinary(raw.getData(),int(raw.getSize()));
  auto rejects=[&](juce::XmlElement xml,const char* why){juce::MemoryBlock bytes;juce::AudioProcessor::copyXmlToBinary(xml,bytes);auto before=decoded.memory;check(!decodeSound(bytes.getData(),int(bytes.getSize()),decoded,error),why);check(decoded.memory==before,"reject leaves destination unchanged");};
@@ -28,8 +29,8 @@ int runStateCodecTests(){try{
  {auto xml=*original;xml.removeAttribute("ram");rejects(xml,"incomplete RAM");}
  {auto xml=*original;xml.setAttribute("gain",2.);rejects(xml,"invalid gain");}
  check(!decodeSound(nullptr,1,decoded,error) && !decodeSound(raw.getData(),maxSavedStateBytes + 1,decoded,error),"bounded parser");
- juce::XmlElement legacy("U220Prototype");legacy.setAttribute("folder","/tmp/legacy");juce::MemoryBlock bytes;juce::AudioProcessor::copyXmlToBinary(legacy,bytes);check(decodeSound(bytes.getData(),int(bytes.getSize()),decoded,error) && !decoded.memory && decoded.revision==2,"legacy folder-only migration");
- source.cards[1] = {"/tmp/Card & copy.ROM", std::string(64, 'a'), 9, true};
+ juce::XmlElement legacy("U220Prototype");legacy.setAttribute("folder",temp.getChildFile("legacy").getFullPathName());juce::MemoryBlock bytes;juce::AudioProcessor::copyXmlToBinary(legacy,bytes);check(decodeSound(bytes.getData(),int(bytes.getSize()),decoded,error) && !decoded.memory && decoded.revision==2,"legacy folder-only migration");
+ source.cards[1] = {temp.getChildFile("Card & copy.ROM").getFullPathName().toStdString(), std::string(64, 'a'), 9, true};
  raw = encodeSound(source);
  check(decodeSound(raw.getData(), int(raw.getSize()), decoded, error) &&
        decoded.cards[0].path.empty() && !decoded.cards[1].mounted &&
