@@ -91,6 +91,9 @@ class Packaging(unittest.TestCase):
         recipe = (pkg.REPO / "packaging/windows/U220Emulator.iss").read_text()
         self.assertIn("AppId={{B95D1747-9FF2-46ED-AFC8-728B648B89A2}", recipe)
         self.assertIn("AppName=" + pkg.PRODUCT, recipe)
+        setup = recipe.split("[Setup]", 1)[1].split("[Types]", 1)[0].splitlines()
+        self.assertIn("AppPublisher=MIDI Vintage", setup)
+        self.assertIn("AppVersion={#ReleaseVersion}", setup)
         self.assertNotIn("D-20", recipe)
 
     def test_mac_destinations(self):

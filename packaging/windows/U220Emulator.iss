@@ -10,6 +10,7 @@
 [Setup]
 AppId={{B95D1747-9FF2-46ED-AFC8-728B648B89A2}
 AppName=U-220 Emulator
+AppPublisher=MIDI Vintage
 AppVersion={#ReleaseVersion}
 DefaultDirName={autopf}\U-220 Emulator
 DefaultGroupName=U-220 Emulator
