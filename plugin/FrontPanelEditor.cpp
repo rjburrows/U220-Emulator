@@ -480,6 +480,9 @@ private:
     }
 
     int previousControls = -1;
+    std::uint64_t previousStatus = 0;
+    juce::String statusText;
+    bool showingFault = false;
     void timerCallback() override {
         const bool loaded = processor.session.loaded.load(), busy = processor.session.busy.load(),
                    fault = processor.session.fault.load();
@@ -496,14 +499,18 @@ private:
             report.setColour(juce::Label::textColourId, loaded ? accent : juce::Colours::lightgrey);
         }
         if ((!loaded || busy || fault) && latchedKey) clearPanelInput();
-        const auto status =
-            fault && !busy ? "Native audio stopped. Open Config and choose Warm boot." : processor.status();
-        if (report.getText() != status) report.setText(status, juce::dontSendNotification);
+        const auto revision = processor.statusRevision();
+        if (previousStatus != revision || showingFault != (fault && !busy)) {
+            previousStatus = revision;
+            showingFault = fault && !busy;
+            statusText = showingFault ? "Native audio stopped. Open Config and choose Warm boot." : processor.status();
+            report.setText(statusText, juce::dontSendNotification);
+        }
         if (settings.updateCards())
             for (unsigned slot = 0; slot < cards.size(); ++slot)
                 cards[slot].update(slot, settings.cardSlot(slot));
         settings.updateCardNotice();
-        if (settings.isVisible()) settings.updateSettings(loaded, busy, fault, status);
+        if (settings.isVisible()) settings.updateSettings(loaded, busy, fault, statusText);
         updateDisplay();
     }
 

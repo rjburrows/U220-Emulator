@@ -334,7 +334,7 @@ void checkCardSession(Processor& processor, const char* romFolder) {
  restored.processBlock(audio, midi);
  const auto restoredSlots = cards(restored);
  check(restored.session.loaded && !restoredSlots[0].mounted && restoredSlots[0].number == 8 &&
-       restoredSlots[1].mounted && restored.status().contains("PCM slot 1 unavailable"),
+       restoredSlots[1].mounted && restored.status().contains("PCM slot 1 unavailable (File missing)"),
        "restore keeps the available card and identifies the missing card");
  restored.warmBoot();
  wait(restored);

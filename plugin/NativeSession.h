@@ -78,6 +78,7 @@ public:
     }
     void publish(float gain) noexcept;
     std::string status();
+    std::uint64_t statusRevision() const noexcept { return messageRevision.load(std::memory_order_acquire); }
     void reportError(std::string);
     bool display(PanelDisplay&) const noexcept;
     std::optional<u220::EngineFault> faultDetails() const noexcept;
@@ -95,6 +96,13 @@ private:
     WorkerSignal wake;
     bool stopping = false;
     std::string message;
+    std::atomic<std::uint64_t> messageRevision{1};
+    void setMessageLocked(std::string next) {
+        if (next == message) return;
+        message = std::move(next);
+        messageRevision.fetch_add(1, std::memory_order_release);
+    }
+    static void captureSound(const u220::Engine&, SoundSnapshot&) noexcept;
     std::atomic<std::uint64_t> generation{0}, completedRestore{0}, completedColdBoot{0};
     std::uint64_t startupGeneration = 0;
     std::optional<BootRequest> startupFallback;

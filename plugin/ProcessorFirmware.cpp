@@ -101,11 +101,11 @@ std::future<Processor::FirmwareScan> Processor::scanFirmware(juce::String path, 
                 if (selectFolder) {
                     auto specs = u220::catalog();
                     specs.insert(specs.end(), firmware.begin(), firmware.end() - 1);
-                    inspection = std::make_unique<u110::RomInspection>(path.toStdString(), specs);
+                    inspection = std::make_unique<u110::RomInspection>(u220::pathFromUtf8(path.toStdString()), specs);
                     matches = inspection->available(firmware);
                     scan.error = inspection->scanError(firmware);
                 } else {
-                    const u110::RomInspection discovery(path.toStdString(), firmware, 0);
+                    const u110::RomInspection discovery(u220::pathFromUtf8(path.toStdString()), firmware, 0);
                     matches = discovery.available(firmware);
                     scan.error = discovery.scanError(firmware);
                 }

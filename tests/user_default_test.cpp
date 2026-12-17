@@ -1,5 +1,6 @@
 #include "../plugin/Processor.h"
 #include "../plugin/StartupSettings.h"
+#include "hash.h"
 #include <iostream>
 #include <thread>
 
@@ -49,17 +50,80 @@ std::unique_ptr<Processor> create(const Sandbox& box, Host::WrapperType type) {
 }
 } // namespace
 
+static void testMediaDiagnostics() {
+    Sandbox box;
+    require(box.root.createDirectory().wasOk(), "create media sandbox");
+    PreferenceResult result;
+    require(!readRoms(box.settings, result) && result == PreferenceResult::missing,
+            "first launch has no preference");
+    require(!readRoms(box.root, result) && result == PreferenceResult::unreadable,
+            "a directory cannot be used as settings");
+    require(box.settings.replaceWithText("<bad/>") && !readRoms(box.settings, result) &&
+            result == PreferenceResult::invalid, "damaged preference distinguished from first launch");
+    {
+        Processor processor(box.settings);
+        require(processor.status().contains("invalid"), "damaged preferences reported");
+        const auto before = processor.statusRevision();
+        processor.session.reportError("test status");
+        const auto after = processor.statusRevision();
+        processor.session.reportError("test status");
+        require(after != before && processor.statusRevision() == after, "status changes only on new text");
+        processor.prepareToPlay(1, 64);
+        require(processor.statusRevision() != after, "sample rate warnings invalidate status");
+    }
+    auto folder = box.root.getChildFile(juce::String::fromUTF8("Piano-É-音"));
+    require(folder.createDirectory().wasOk(), "create Unicode folder");
+    const auto path = u220::pathFromUtf8(folder.getFullPathName().toStdString());
+    require(u220::pathUtf8(path) == folder.getFullPathName().toStdString(), "Unicode folder roundtrip");
+    require(writeRoms(box.settings, folder.getFullPathName(), 2), "save Unicode folder");
+    const auto prefs = readRoms(box.settings, result);
+    require(prefs && result == PreferenceResult::loaded && prefs->folder == folder.getFullPathName(),
+            "restore Unicode folder");
+    u220::PcmCardSlots slots;
+    const auto renamed = folder.getChildFile("renamed.rom");
+    slots[0].path = renamed.getFullPathName().toStdString();
+    u220::prepareCards(slots);
+    require(slots[0].loadError == "File missing", "missing card retained for relink");
+    const u110::Bytes fixture{1, 2, 3, 4};
+    require(renamed.replaceWithData(fixture.data(), fixture.size()), "write test ROM");
+    u220::prepareCards(slots);
+    require(slots[0].loadError.find("512 KiB") != std::string::npos, "wrong card size diagnostic");
+    const std::vector<u110::RomSpec> specs{{"test", "required.bin", fixture.size(), u110::sha256(fixture)}};
+    const auto large = folder.getChildFile("other.bin");
+    juce::MemoryBlock oversized(u220::pcmCardSize + 1, true);
+    require(large.replaceWithData(oversized.getData(), oversized.getSize()), "unrelated large file");
+    u110::RomInspection scan(path, specs);
+    require(scan.scanError(specs).find("Skipped other.bin") != std::string::npos &&
+            scan.take(specs).front().bytes == fixture, "oversized unrelated candidate warns without blocking");
+    require(large.moveFileTo(folder.getChildFile("required.bin")), "simulate invalid required file");
+    bool rejected = false;
+    try {
+        u110::loadRoms(path, specs);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    require(rejected, "invalid named ROM cannot hide behind renamed file");
+}
+
 void testDefaultStore() {
+    testMediaDiagnostics();
     u220::NativeRoms roms;
     u220::PcmCardSlots slots;
     u220::CardImages images;
     images[0] = std::make_shared<u110::Bytes>(u220::pcmCardSize, 0x55);
     slots[0].sha256 = std::string(64, 'b');
-    auto decode = [&] { return u220::prepareCardMedia(roms, slots, images); };
+    auto decode = [&] {
+        auto banks = images;
+        banks[0] = u220::decodeCard(slots[0].sha256, *images[0]);
+        return u220::prepareCardMedia(roms, slots, banks);
+    };
     auto concurrent = std::async(std::launch::async, decode);
     auto media = decode();
     require(media->banks[0] && concurrent.get()->banks[0] == media->banks[0],
             "concurrent instances share decoded PCM card data");
+    std::weak_ptr<const u110::Bytes> raw = images[0];
+    images = {};
+    require(raw.expired() && media->banks[0], "mounted card releases raw bytes");
     Sandbox box;
     const auto path = UserDefault::path(box.settings, 2);
     require(box.root.createDirectory().wasOk(), "temporary preference directory");

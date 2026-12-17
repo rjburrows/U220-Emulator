@@ -1,3 +1,4 @@
+#include "midi_limits.h"
 #include "engine.h"
 #include <limits>
 #include <type_traits>
@@ -10,8 +11,6 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
-#include <mutex>
-#include <unordered_map>
 namespace u220 {
 namespace {
 struct Stop {};
@@ -23,22 +22,6 @@ constexpr unsigned midiByteCycles = 3840;
 constexpr unsigned minimumPanelHoldCycles = 1920000;
 constexpr std::array<unsigned, 6> dacSerialSlots{6, 7, 0, 1, 2, 3};
 constexpr float dacSampleScale = 1.f / 32768.f;
-constexpr unsigned waveAddressSpace = 8 * pcmCardSize;
-constexpr unsigned placement[]{0, 0x100000, 0x200000, 0x300000, 0x80000, 0x180000};
-unsigned dumpOffset(unsigned logical) {
-    constexpr unsigned lines[]{0, 4, 5, 6, 2, 1, 3, 11, 7, 10, 8, 12, 13, 9, 15, 16, 14, 17, 18};
-    unsigned d = 0;
-    for (unsigned b = 0; b < 19; ++b)
-        d |= ((logical >> lines[b]) & 1u) << b;
-    return d;
-}
-std::uint8_t dataByte(std::uint8_t raw) {
-    constexpr unsigned lines[]{6, 4, 0, 5, 3, 7, 2, 1};
-    unsigned v = 0;
-    for (unsigned b = 0; b < 8; ++b)
-        v |= ((raw >> lines[b]) & 1u) << b;
-    return std::uint8_t(v);
-}
 constexpr unsigned bankWindowStart = 0x0800, bankSelectAddress = 0x1000;
 constexpr unsigned controlAddress = 0x1001, programRomStart = 0x2000;
 constexpr unsigned windowMask = 0x07ff, fixedRamMask = 0x0fff, fixedRamBase = 0x7000;
@@ -53,74 +36,6 @@ unsigned cardSlotForBank(unsigned address) {
     return (address - cardWavePlacement[0]) >> 20;
 }
 } // namespace
-std::shared_ptr<const NativeRoms> prepareRoms(const std::filesystem::path& path, unsigned revision,
-                                              u110::RomInspection* inspection) {
-    // Every folder must pass the catalog checks, even when the decoded bytes are shared.
-    const auto specs = catalog(revision);
-    // All supported revisions use the same six pinned wave ROMs.
-    // Serialize only the first wave preparation. Following sessions still
-    // verify every file, but need only retain their firmware image.
-    static std::mutex prepareMutex;
-    static std::weak_ptr<const u110::Bytes> cachedWaves;
-    std::unique_lock<std::mutex> firstLoad(prepareMutex);
-    auto waves = cachedWaves.lock();
-    if (waves) firstLoad.unlock();
-    const auto retainUpTo = waves ? specs.front().size : pcmCardSize;
-    auto images = inspection ? inspection->take(specs, retainUpTo)
-                             : u110::RomInspection(path, specs, retainUpTo).take(specs, retainUpTo);
-    auto roms = std::make_shared<NativeRoms>();
-    roms->directory = std::filesystem::absolute(path).lexically_normal().string();
-    roms->revision = revision;
-    roms->firmware = std::move(images.front().bytes);
-
-    if (waves) {
-        roms->decodedWaves = std::move(waves);
-        return roms;
-    }
-
-    auto decoded = std::make_shared<u110::Bytes>(waveAddressSpace, 0xff);
-    for (unsigned chip = 0; chip < std::size(placement); ++chip)
-        for (unsigned address = 0; address < pcmCardSize; ++address)
-            (*decoded)[placement[chip] + address] = dataByte(images[chip + 1].bytes[dumpOffset(address)]);
-    cachedWaves = decoded;
-    roms->decodedWaves = std::move(decoded);
-    return roms;
-}
-std::unique_ptr<CardMedia> prepareCardMedia(const NativeRoms&, const PcmCardSlots& slots,
-                                            const CardImages& images, std::uint64_t revision) {
-    auto media = std::make_unique<CardMedia>();
-    media->assignments = packCards(slots);
-    media->revision = revision;
-
-    // Independent cards can decode in parallel. Identical fingerprints share
-    // a lock and a weak entry so the last instance releases the decoded bank.
-    struct CardCache {
-        std::mutex mutex;
-        std::unordered_map<std::string, std::weak_ptr<const u110::Bytes>> banks;
-    };
-    static std::array<CardCache, 8> caches;
-    for (unsigned slot = 0; slot < images.size(); ++slot) {
-        if (!images[slot]) continue;
-        media->present |= 1u << slot;
-        const auto& identity = slots[slot].sha256;
-        auto& bucket = caches[std::hash<std::string>{}(identity) % caches.size()];
-        const std::lock_guard<std::mutex> lock(bucket.mutex);
-        auto& cache = bucket.banks;
-        for (auto it = cache.begin(); it != cache.end();) {
-            if (it->second.expired()) it = cache.erase(it);
-            else ++it;
-        }
-        if (!identity.empty()) media->banks[slot] = cache[identity].lock();
-        if (media->banks[slot]) continue;
-        auto decoded = std::make_shared<u110::Bytes>(pcmCardSize);
-        for (unsigned address = 0; address < pcmCardSize; ++address)
-            (*decoded)[address] = dataByte((*images[slot])[dumpOffset(address)]);
-        media->banks[slot] = std::move(decoded);
-        if (!identity.empty()) cache[identity] = media->banks[slot];
-    }
-    return media;
-}
-
 struct Engine::Impl {
     std::shared_ptr<const NativeRoms> roms;
     Mcs96Cpu cpu;
@@ -136,11 +51,11 @@ struct Engine::Impl {
     }
     std::array<std::uint8_t, 0x800> low{};
     std::array<std::uint8_t, 32> registers{};
-    std::array<std::uint8_t, 2048> midiQueue{};
+    std::array<std::uint8_t, midiReceiveCapacity> midiQueue{};
     std::size_t read = 0, write = 0;
     std::uint64_t midiDue = 0, frames = 0, instructions = 0, romReads = 0, starts = 0, openBusReads = 0,
                   received = 0;
-    std::array<std::uint8_t, 4096> txQueue{};
+    std::array<std::uint8_t, midiTransmitCapacity> txQueue{};
     std::size_t txRead = 0, txWrite = 0;
     bool txOverflow = false;
     std::unique_ptr<CardMedia> cards;

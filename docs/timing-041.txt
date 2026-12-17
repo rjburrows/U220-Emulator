@@ -54,3 +54,30 @@ up to 14 ms. Both eight-instance playback runs exceeded each block budget
 (667 and 1333 microseconds). These tests establish no consistent overall
 speedup or safe Logic track count. Measure real projects at larger buffers
 before relying on a specific instance count.
+
+2026-12-17   Idle handover and media changes
+
+Release, 48 kHz, synthetic sequential host, microseconds. Runs in order.
+Mutex timing is per instance, restart and playback cover the whole group.
+Excluded an earlier baseline that overlapped compilation.
+Revised run 1
+1 instance(s), 32 samples, budget 666.667 us: mutex p99 23.291, max 26.125 us; restart p99 169.583, max 184.042 us; playing p99 150.833, max 268.833 us
+1 instance(s), 64 samples, budget 1333.33 us: mutex p99 71.041, max 73.792 us; restart p99 338.333, max 388.25 us; playing p99 431.334, max 6655.67 us
+8 instance(s), 32 samples, budget 666.667 us: mutex p99 782.708, max 3322.67 us; restart p99 3987.83, max 4221 us; playing p99 9321.79, max 19793.7 us
+8 instance(s), 64 samples, budget 1333.33 us: mutex p99 702.083, max 4243.25 us; restart p99 4409.58, max 5776.04 us; playing p99 28505.5, max 60216.9 us
+Prior build
+1 instance(s), 32 samples, budget 666.667 us: mutex p99 1448.25, max 18518.8 us; restart p99 1606.17, max 18673.8 us; playing p99 198.833, max 876.875 us
+1 instance(s), 64 samples, budget 1333.33 us: mutex p99 50.583, max 59.167 us; restart p99 431.208, max 873.291 us; playing p99 362.042, max 1670.42 us
+8 instance(s), 32 samples, budget 666.667 us: mutex p99 2365.46, max 5910.58 us; restart p99 5997.83, max 6671.21 us; playing p99 2756.29, max 6582.17 us
+8 instance(s), 64 samples, budget 1333.33 us: mutex p99 1569.83, max 2926.92 us; restart p99 4586.67, max 5631.96 us; playing p99 13918.3, max 185988 us
+Revised run 2
+1 instance(s), 32 samples, budget 666.667 us: mutex p99 20.084, max 644.208 us; restart p99 321.667, max 833.375 us; playing p99 811.125, max 28251.2 us
+1 instance(s), 64 samples, budget 1333.33 us: mutex p99 30.583, max 34.834 us; restart p99 1022.58, max 1911.92 us; playing p99 984.333, max 3675.25 us
+8 instance(s), 32 samples, budget 666.667 us: mutex p99 719.375, max 3786.54 us; restart p99 3078.83, max 4614.33 us; playing p99 2284.04, max 3663 us
+8 instance(s), 64 samples, budget 1333.33 us: mutex p99 139.5, max 1650.83 us; restart p99 3083.83, max 3908.58 us; playing p99 4226.88, max 11340.8 us
+
+Both revised runs reduced eight-instance p99 mutex waits and restart times.
+Playback p99 was worse in the first run and better in the second for eight
+instances. Both missed both block budgets. Even one instance exceeded the
+32-frame playback budget at p99 in the second run. This test cannot establish
+a consistent CPU improvement or predict Logic track capacity.

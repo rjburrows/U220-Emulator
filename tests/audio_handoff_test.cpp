@@ -1,10 +1,50 @@
 #include "../plugin/Processor.h"
+#include <future>
 #include <iostream>
 #include <chrono>
 #include <thread>
 void check(bool, const char*);
 
+static void checkConcurrentResume(const char* romFolder) {
+    using namespace std::chrono_literals;
+    std::array<std::unique_ptr<Processor>, 8> instances;
+    for (auto& p : instances) {
+        p = std::make_unique<Processor>();
+        p->prepareToPlay(48000, 64);
+        p->enableIdleService();
+        p->selectFirmware(juce::String::fromUTF8(romFolder), 2);
+    }
+    const auto deadline = std::chrono::steady_clock::now() + 45s;
+    for (auto& p : instances) {
+        while (!p->session.loaded && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(5ms);
+        check(p->session.loaded, "eight firmware engines loaded");
+    }
+    for (int trial = 0; trial < 3; ++trial) {
+        for (auto& p : instances) p->requestAudition();
+        std::this_thread::sleep_for(300ms);
+        std::promise<void> start;
+        auto signal = start.get_future().share();
+        std::vector<std::future<bool>> results;
+        for (auto& p : instances) {
+            results.push_back(std::async(std::launch::async, [signal, processor = p.get()] {
+                juce::AudioBuffer<float> audio(2, 64);
+                juce::MidiBuffer midi;
+                signal.wait();
+                for (int i = 0; i < 32; ++i) {
+                    processor->processBlock(audio, midi);
+                    if (processor->session.fault || !std::isfinite(audio.getMagnitude(0, 64))) return false;
+                }
+                return processor->session.loaded.load();
+            }));
+        }
+        start.set_value();
+        for (auto& result : results) check(result.get(), "concurrent host restart without a firmware fault");
+    }
+}
+
 void checkIdleService(const char* romFolder) {
+    checkConcurrentResume(romFolder);
     Processor processor;
     processor.prepareToPlay(48000, 256);
     processor.enableIdleService();
@@ -77,7 +117,7 @@ void measureIdleHandoff(const char* romFolder, bool extended) {
             for (auto& processor : processors) processor->prepareToPlay(48000, blockSize);
             for (int trial = 0; trial < 40; ++trial) {
                 for (auto& processor : processors) processor->requestAudition();
-                // One full idle timeout, then sample different phases of the 10 ms worker cadence.
+                // One full idle timeout, then sample different phases of the worker cadence.
                 std::this_thread::sleep_for(270ms + std::chrono::microseconds((trial * 733) % 10000));
                 const auto started = Clock::now();
                 for (auto& processor : processors) {

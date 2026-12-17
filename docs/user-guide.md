@@ -27,3 +27,9 @@ Click or right-click either slot, or use Config → PCM cards. Choose **Insert P
 | Save disabled | Let the sender finish and stop sending MIDI. Wait for the processing indicator to clear. |
 | Audio stopped | Inspect Tools, save your project and try Warm boot. Cold boot initializes blank memory. |
 | Dropouts after transport restart | Increase the buffer and reduce active instances. Report the host and buffer details. |
+
+### Troubleshooting media after a restore
+
+If Config asks you to select the ROM folder again, check whether the saved settings were malformed or unreadable. Re-select the folder after restoring access. A skipped unrelated file in Config does not prevent a verified ROM set from loading. Incorrect files using a required ROM filename and duplicate matching dumps still prevent loading.
+
+A saved PCM card can remain assigned to a slot while its file is missing or invalid. Inspect the slot in Config, restore the expected file or select the correct image, then check the affected parts. A valid second card can still be used. Slot errors are temporary and are not stored in your project.

@@ -49,7 +49,7 @@ juce::String EditorSettings::cardDescription(const u220::PcmCardSlot& card) {
     if (card.path.empty()) return "Empty";
     const auto name = u220::pcmCardLibrary(card.number);
     return cardNumber(card.number) + " " + juce::String::fromUTF8(name.data(), int(name.size())) +
-           (card.mounted ? "" : " (unavailable)");
+           (card.mounted ? juce::String{} : " (" + juce::String(card.loadError.empty() ? "unavailable" : card.loadError) + ")");
 }
 
 void EditorSettings::CardMenuButton::paintButton(juce::Graphics& graphics, bool hovered, bool pressed) {

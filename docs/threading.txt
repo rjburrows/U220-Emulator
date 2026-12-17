@@ -9,9 +9,14 @@ Firmware ownership
 ProcessorAudio.cpp serializes processBlock, prepareToPlay, releaseResources
 and the idle loop with firmwareMutex. The host announces its arrival before
 locking. The idle worker only tries the lock and checks again after acquiring
-it. It advances a 10 ms quantum in slices of one eighth of a host block,
+it. Each 5 ms quantum carries fractional frames forward at rates such as
+44.1 kHz. The worker advances in slices of one eighth of a host block,
 clamped to 4–32 frames. A new callback can still wait for an in-flight slice.
-The timing harness measures this delay separately from total rendering time.
+A host callback that completes between slices invalidates the idle quantum.
+Pending commands and releases remain slice-sensitive. Display and dirty-page
+publication normally run at the quantum boundary. Input, transfer settling
+and handover can require an earlier publication. The timing harness measures
+lock wait separately from total rendering time.
 
 Only the firmware owner consumes panel commands, changes the active engine,
 processes events and publishes LCD or sound snapshots. Never allocate, read
@@ -23,7 +28,7 @@ Boot and state
 ProcessorFirmware.cpp submits boot requests under the processor control mutex.
 The permitted nested order is processor control mutex then NativeSession mutex.
 Do not enter the processor control path while holding the session mutex.
-NativeSession prepares a separate engine on its worker, verifies its ticket,
+NativeBoot.cpp prepares a separate engine on the worker, verifies its ticket,
 and publishes a fully prepared snapshot before offering the engine to audio.
 The firmware owner adopts the engine and gain together. The session worker
 reclaims retired engines and card media after the owner hands them back.
@@ -38,7 +43,11 @@ prepared snapshot and never inspect live mutable SRAM.
 
 MIDI, files and the editor
 
-NativeSysexPorts owns port selection, frame assembly, capture and file replay.
+NativeSysexPorts exposes the controls and audio queues. SysexLifecycle owns
+port selection, SysexInput handles direct input and replay, SysexOutput owns
+capture and paced sends, and SysexWorker processes commands and diagnostics.
+The send deadline is checked before draining and after complete frames.
+Output generation, epoch and faults are checked for every byte.
 The CoreMIDI input callback produces the direct incoming queue. The SysEx
 worker consumes it and produces the direct firmware queue. Host MIDI has a
 separate queue. Only the firmware owner consumes the firmware queues and
@@ -72,3 +81,13 @@ Config checks the gate before and after copying a snapshot.
 BootPolicy.h defines which requests may read a user default. A rejected
 automatic retained boot can retry blank memory using the same verified ROMs.
 Manual restore, project restore and engine faults never use that retry.
+
+
+Media and status
+
+The media worker verifies each card before consulting the shared cache.
+Mounted card images are already decoded. Raw card bytes are released after
+validation and decoding. Slot errors stay in the live session only.
+Persisted paths are UTF-8 and are converted at the filesystem boundary.
+The editor compares status revisions before reading the session message.
+Each editor keeps an independent revision and still checks its fault state.

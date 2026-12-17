@@ -10,45 +10,52 @@ namespace {
 constexpr std::size_t maxRomBytes = 0x80000;
 
 bool supportedSize(std::uintmax_t size, const std::vector<RomSpec>& specs) {
-    return std::any_of(specs.begin(), specs.end(), [size](const auto& spec) {
-        return spec.size == size;
-    });
+    return std::any_of(specs.begin(), specs.end(), [size](const auto& spec) { return spec.size == size; });
 }
-}
+} // namespace
 
 Bytes readBounded(const std::filesystem::path& path, std::size_t limit) {
     if (limit > maxRomBytes) throw std::runtime_error("ROM read limit exceeds 512 KiB");
-    if (!std::filesystem::is_regular_file(path)) throw std::runtime_error("Not a regular file: " + path.string());
-    if (std::filesystem::file_size(path)>limit) throw std::runtime_error("ROM exceeds size limit: " + path.string());
+    if (!std::filesystem::is_regular_file(path))
+        throw std::runtime_error("Not a regular file: " + u220::pathUtf8(path));
+    if (std::filesystem::file_size(path) > limit)
+        throw std::runtime_error("ROM exceeds size limit: " + u220::pathUtf8(path));
     std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::runtime_error("Cannot read ROM: " + path.string());
-    Bytes bytes(limit+1);
+    if (!in) throw std::runtime_error("Cannot read ROM: " + u220::pathUtf8(path));
+    Bytes bytes(limit + 1);
     in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    if (in.bad()) throw std::runtime_error("ROM read failed: " + path.string());
+    if (in.bad()) throw std::runtime_error("ROM read failed: " + u220::pathUtf8(path));
     bytes.resize(static_cast<std::size_t>(in.gcount()));
-    if (bytes.size()>limit) throw std::runtime_error("ROM grew beyond size limit: " + path.string());
+    if (bytes.size() > limit) throw std::runtime_error("ROM grew beyond size limit: " + u220::pathUtf8(path));
     return bytes;
 }
 void validateRom(const RomSpec& spec, const Bytes& bytes) {
-    if (bytes.size()!=spec.size) throw std::runtime_error("Wrong size for " + spec.id + ": expected " + std::to_string(spec.size) + ", got " + std::to_string(bytes.size()));
-    if (sha256(bytes)!=spec.sha256) throw std::runtime_error("SHA-256 mismatch for " + spec.id);
+    if (bytes.size() != spec.size)
+        throw std::runtime_error("Wrong size for " + spec.id + ": expected " + std::to_string(spec.size) +
+                                 ", got " + std::to_string(bytes.size()));
+    if (sha256(bytes) != spec.sha256) throw std::runtime_error("SHA-256 mismatch for " + spec.id);
 }
 namespace {
 std::vector<std::filesystem::path> romCandidates(const std::filesystem::path& dir) {
-    if (!std::filesystem::is_directory(dir)) throw std::runtime_error("ROM directory does not exist: " + dir.string());
+    if (!std::filesystem::is_directory(dir))
+        throw std::runtime_error("ROM directory does not exist: " + u220::pathUtf8(dir));
     std::vector<std::filesystem::path> paths;
-    for (const auto& e:std::filesystem::directory_iterator(dir)) {
-        auto ext=e.path().extension().string();
-        std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return char(std::tolower(c));});
-        if ((ext==".bin" || ext==".rom") && e.is_regular_file()) {
-            if (paths.size()>=128) throw std::runtime_error("Too many ROM candidates (maximum 128)");
+    for (const auto& e : std::filesystem::directory_iterator(dir)) {
+        auto ext = u220::pathUtf8(e.path().extension());
+        std::transform(ext.begin(), ext.end(), ext.begin(),
+                       [](unsigned char c) { return char(std::tolower(c)); });
+        if (ext != ".bin" && ext != ".rom") continue;
+        std::error_code error;
+        // Let the inspection associate a failed stat with this one candidate.
+        if (e.is_regular_file(error) || error) {
+            if (paths.size() >= 128) throw std::runtime_error("Too many ROM candidates (maximum 128)");
             paths.push_back(e.path());
         }
     }
-    std::sort(paths.begin(),paths.end());
+    std::sort(paths.begin(), paths.end());
     return paths;
 }
-}
+} // namespace
 
 RomInspection::RomInspection(const std::filesystem::path& dir, const std::vector<RomSpec>& specs,
                              std::size_t retainUpTo) {
@@ -57,8 +64,7 @@ RomInspection::RomInspection(const std::filesystem::path& dir, const std::vector
         candidate.path = path;
         try {
             const auto size = std::filesystem::file_size(path);
-            if (size > maxRomBytes)
-                throw std::runtime_error("ROM exceeds size limit: " + path.string());
+            if (size > maxRomBytes) throw std::runtime_error("ROM exceeds size limit: " + u220::pathUtf8(path));
             candidate.size = static_cast<std::size_t>(size);
             if (!supportedSize(size, specs)) continue;
 
@@ -66,11 +72,13 @@ RomInspection::RomInspection(const std::filesystem::path& dir, const std::vector
             candidate.size = bytes.size();
             if (!supportedSize(candidate.size, specs)) continue;
             candidate.digest = sha256(bytes);
-            if (candidate.size <= retainUpTo && std::any_of(specs.begin(), specs.end(), [&](const auto& spec) {
-                    return spec.sha256 == candidate.digest;
-                }) && std::none_of(candidates.begin(), candidates.end(), [&](const auto& previous) {
+            if (candidate.size <= retainUpTo &&
+                std::any_of(specs.begin(), specs.end(),
+                            [&](const auto& spec) { return spec.sha256 == candidate.digest; }) &&
+                std::none_of(candidates.begin(), candidates.end(), [&](const auto& previous) {
                     return !previous.bytes.empty() && previous.digest == candidate.digest;
-                })) candidate.bytes = std::move(bytes);
+                }))
+                candidate.bytes = std::move(bytes);
         } catch (const std::runtime_error& error) {
             candidate.error = error.what();
         }
@@ -82,12 +90,16 @@ std::string RomInspection::scanError(const std::vector<RomSpec>& specs) const {
         for (const auto& spec : specs) {
             if (candidate.path.filename() != spec.filename) continue;
             if (!candidate.error.empty()) return candidate.error;
-            if (candidate.size != spec.size) return "Wrong size for " + candidate.path.filename().string();
-            if (candidate.digest != spec.sha256) return "SHA-256 mismatch for " + candidate.path.filename().string();
+            if (candidate.size != spec.size)
+                return "Wrong size for " + u220::pathUtf8(candidate.path.filename());
+            if (candidate.digest != spec.sha256)
+                return "SHA-256 mismatch for " + u220::pathUtf8(candidate.path.filename());
         }
     }
+    // Config can explain skipped candidates without rejecting a valid ROM set.
     for (const auto& candidate : candidates)
-        if (!candidate.error.empty()) return candidate.error;
+        if (!candidate.error.empty())
+            return "Skipped " + u220::pathUtf8(candidate.path.filename()) + " (unreadable or oversized)";
     return {};
 }
 
@@ -106,14 +118,19 @@ std::vector<RomImage> RomInspection::take(const std::vector<RomSpec>& specs, std
     std::vector<RomImage> images(specs.size());
     std::vector<bool> found(specs.size());
     for (auto& candidate : candidates) {
-        if (!candidate.error.empty()) throw std::runtime_error(candidate.error);
+        if (!candidate.error.empty()) {
+            for (const auto& spec : specs)
+                if (candidate.path.filename() == spec.filename) throw std::runtime_error(candidate.error);
+            continue;
+        }
         for (std::size_t i = 0; i < specs.size(); ++i) {
             const auto& spec = specs[i];
             const bool matches = candidate.size == spec.size && candidate.digest == spec.sha256;
             if (candidate.path.filename() == spec.filename && !matches) {
                 if (candidate.size != spec.size)
                     throw std::runtime_error("Wrong size for " + spec.id + ": expected " +
-                                             std::to_string(spec.size) + ", got " + std::to_string(candidate.size));
+                                             std::to_string(spec.size) + ", got " +
+                                             std::to_string(candidate.size));
                 throw std::runtime_error("SHA-256 mismatch for " + spec.id);
             }
             if (!matches) continue;
@@ -128,8 +145,8 @@ std::vector<RomImage> RomInspection::take(const std::vector<RomSpec>& specs, std
     }
     for (std::size_t i = 0; i < specs.size(); ++i)
         if (!found[i])
-            throw std::runtime_error("Missing required ROM " + specs[i].id + " (expected " +
-                specs[i].filename + "; renamed files must match its SHA-256)");
+            throw std::runtime_error("Missing required ROM " + specs[i].id + " (expected " + specs[i].filename +
+                                     "; renamed files must match its SHA-256)");
     return images;
 }
 
@@ -137,12 +154,12 @@ std::vector<RomImage> loadRoms(const std::filesystem::path& dir, const std::vect
     return RomInspection(dir, specs).take(specs);
 }
 Bytes assembleWaves(const std::vector<Bytes>& internal) {
-    if (internal.size()!=4) throw std::runtime_error("Four internal wave ROMs required");
-    Bytes mapped(0x400000,0xff); // card-slot bytes are placeholders, NOT card presence/read semantics
-    for (unsigned i=0;i<4;++i) {
-        if (internal[i].size()!=0x80000) throw std::runtime_error("Internal wave ROM must be 512 KiB");
-        std::copy(internal[i].begin(),internal[i].end(),mapped.begin()+i*0x100000);
+    if (internal.size() != 4) throw std::runtime_error("Four internal wave ROMs required");
+    Bytes mapped(0x400000, 0xff); // card-slot bytes are placeholders, NOT card presence/read semantics
+    for (unsigned i = 0; i < 4; ++i) {
+        if (internal[i].size() != 0x80000) throw std::runtime_error("Internal wave ROM must be 512 KiB");
+        std::copy(internal[i].begin(), internal[i].end(), mapped.begin() + i * 0x100000);
     }
     return mapped;
 }
-}
+} // namespace u110

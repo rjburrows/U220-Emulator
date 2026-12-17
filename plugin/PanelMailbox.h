@@ -3,7 +3,7 @@
 #include <array>
 #include <atomic>
 struct SoundSource {
-    std::array<char, 1024> directory{};
+    std::array<char, u220::romPathCapacity> directory{};
     unsigned revision = 2;
     std::uint64_t generation = 0;
     float gain = .75f;

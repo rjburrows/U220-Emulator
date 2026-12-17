@@ -12,7 +12,7 @@ include(../cmake/StandaloneStateFile.cmake)
 target_sources(U220Emulator PRIVATE
     Processor.cpp ProcessorIdle.cpp ProcessorDefaults.cpp ProcessorAudio.cpp ProcessorFirmware.cpp ProcessorState.cpp
     FrontPanelEditor.cpp EditorSettings.cpp EditorDefaults.cpp
-    NativeSession.cpp StateCodec.cpp NativeSysexPorts.cpp MidiBackend.cpp)
+    NativeSession.cpp NativeBoot.cpp StateCodec.cpp NativeSysexPorts.cpp SysexLifecycle.cpp SysexInput.cpp SysexOutput.cpp SysexWorker.cpp MidiBackend.cpp)
 if(APPLE)
     set_property(SOURCE MidiBackend.cpp APPEND PROPERTY COMPILE_OPTIONS -fblocks)
     target_link_libraries(U220Emulator PRIVATE "-framework CoreMIDI")

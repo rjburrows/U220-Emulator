@@ -1,3 +1,4 @@
+#include "midi_limits.h"
 #include "Processor.h"
 #include "SysexFrame.h"
 #include <algorithm>
@@ -88,8 +89,9 @@ void Processor::processAudioBlock(juce::AudioBuffer<float>& audio, juce::MidiBuf
         midi.clear();
         return;
     }
+    // Signal before taking the lock. The end-of-block timestamp keeps the
+    // idle worker parked once this callback relinquishes ownership.
     hostWaiting.store(true, std::memory_order_release);
-    lastHostBlock.store(clockMs(), std::memory_order_release);
     const auto waitStarted = lockWait ? Clock::now() : Clock::time_point{};
     std::lock_guard<std::mutex> lock(firmwareMutex);
     if (lockWait)
@@ -229,9 +231,9 @@ void Processor::updateTransferGate(int samples) noexcept {
         settling.store(false, std::memory_order_release);
 }
 
-void Processor::finishFirmwareBlock(RenderBlock& block, int samples) noexcept {
+void Processor::finishFirmwareBlock(RenderBlock& block, int samples, bool publish) noexcept {
     if (session.takeMidiOutOverflow()) sysexPorts.outputOverflow();
-    std::array<std::uint8_t, 4096> outgoing;
+    std::array<std::uint8_t, u220::midiTransmitCapacity> outgoing;
     std::size_t count = 0;
     while (count < outgoing.size() && session.takeMidiOut(outgoing[count]))
         ++count;
@@ -257,7 +259,7 @@ void Processor::finishFirmwareBlock(RenderBlock& block, int samples) noexcept {
             }
         }
     }
-    session.publish(target);
+    if (publish || settling.load(std::memory_order_relaxed)) session.publish(target);
     updateTransferGate(samples);
     const bool tail = audioGeneration && !session.fault.load() &&
                       (settling.load(std::memory_order_relaxed) || auditionRemaining >= 0 || sysexRemaining > 0 || !session.midiInputEmpty() ||

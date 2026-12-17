@@ -70,3 +70,11 @@ python3 tools/audit_source.py --source-zip "$scratch/source.zip"
 ```
 
 The check compares every source file with HEAD and rejects extra files, links, duplicate entries, missing content and altered bytes. It does not validate installer formats. Check those separately when packaging is implemented.
+
+## Multi-instance and media regressions
+
+The firmware-backed idle handoff test boots eight independent processors and resumes them together three times at 48 kHz with 64-frame buffers. It checks that each stays loaded, produces finite output and reports no engine fault. It then exercises the suspended panel and SysEx path. The separate timing harness deliberately calls instances sequentially so that its combined playback durations can be compared with earlier measurements.
+
+For a shorter timing run use `u220_shell_test --handoff-timing "$ROM_FOLDER"` with the firmware 1.02 folder. Collect old and new results on the same quiet machine. Avoid running tests or builds concurrently. Compare lock wait, restart and playback separately. Scheduling outliers matter at small buffers. These measurements cannot establish a safe DAW track count.
+
+The ROM-free shell case exercises Unicode paths, missing and invalid preferences, skipped oversized files, strict required-file checks, PCM load diagnostics, status revisions and raw card buffer release. The native engine test exercises mounted card reuse and slot changes when matching images are available. The SysEx tests cover output reselection during driver calls and partial-frame rejection across generations.

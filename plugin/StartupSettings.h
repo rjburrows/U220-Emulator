@@ -17,16 +17,25 @@ inline juce::File romSettingsFile() {
         .getChildFile("rom-location.xml");
 }
 
-inline std::optional<RomLocation> readRoms(const juce::File& file) {
+enum class PreferenceResult { missing, unreadable, invalid, loaded };
+
+inline std::optional<RomLocation> readRoms(const juce::File& file, PreferenceResult& result) {
     constexpr int limit = 8192;
-    if (file == juce::File{} || !file.existsAsFile()) return std::nullopt;
+    result = PreferenceResult::missing;
+    if (file == juce::File{} || !file.exists()) return std::nullopt;
+    result = PreferenceResult::unreadable;
+    if (!file.existsAsFile()) return std::nullopt;
     juce::FileInputStream stream(file);
     if (!stream.openedOk()) return std::nullopt;
     const auto length = stream.getTotalLength();
-    if (length <= 0 || length > limit) return std::nullopt;
+    if (length <= 0 || length > limit) {
+        result = PreferenceResult::invalid;
+        return std::nullopt;
+    }
     juce::MemoryBlock bytes;
     if (stream.readIntoMemoryBlock(bytes, limit + 1) != length || stream.getStatus().failed())
         return std::nullopt;
+    result = PreferenceResult::invalid;
     const auto* data = static_cast<const char*>(bytes.getData());
     if (!juce::CharPointer_UTF8::isValidString(data, int(length))) return std::nullopt;
     const auto text = juce::String::fromUTF8(data, int(length));
@@ -38,11 +47,17 @@ inline std::optional<RomLocation> readRoms(const juce::File& file) {
     if (!xml || !xml->hasTagName("U220RomLocation")) return std::nullopt;
     auto folder = xml->getStringAttribute("folder");
     const auto revision = xml->getStringAttribute("revision");
-    if (!juce::File::isAbsolutePath(folder) || folder.getNumBytesAsUTF8() >= 1024 ||
+    if (!juce::File::isAbsolutePath(folder) || folder.getNumBytesAsUTF8() >= u220::romPathCapacity ||
         (revision.length() != 1 || !revision.containsOnly("0123456789") ||
          unsigned(revision.getIntValue()) >= u220::firmwareCatalog().size()))
         return std::nullopt;
+    result = PreferenceResult::loaded;
     return RomLocation{std::move(folder), unsigned(revision.getIntValue())};
+}
+
+inline std::optional<RomLocation> readRoms(const juce::File& file) {
+    PreferenceResult result;
+    return readRoms(file, result);
 }
 
 inline bool writeRoms(const juce::File& file, const juce::String& folder, unsigned revision) {

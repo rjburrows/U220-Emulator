@@ -9,6 +9,7 @@ namespace u220 {
 using BatteryImage = std::array<std::uint8_t, 32768>;
 inline constexpr std::size_t batteryPageSize = 256;
 using BatteryPageRevisions = std::array<std::uint64_t, BatteryImage{}.size() / batteryPageSize>;
+inline constexpr unsigned waveAddressSpace = 8 * pcmCardSize;
 struct NativeRoms {
     u110::Bytes firmware;
     std::shared_ptr<const u110::Bytes> decodedWaves;

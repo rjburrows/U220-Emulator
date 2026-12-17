@@ -17,9 +17,15 @@ Processor::Processor(juce::File romDefaults, std::shared_ptr<MidiTransferBackend
           &idleWake),
       sysexPorts(std::move(backend), &idleWake), settingsPath(romDefaults) {
     skipInitialResume = wrapperType == wrapperType_Standalone && !resumeOnLaunch();
-    if (const auto defaults = u220::startup::readRoms(romDefaults))
+    using u220::startup::PreferenceResult;
+    PreferenceResult preference;
+    if (const auto defaults = u220::startup::readRoms(romDefaults, preference))
         startupDefaultGeneration = submitBoot(
             {BootReason::startupDefault, defaults->folder.toStdString(), defaults->revision, {}, gain.load()});
+    else if (preference == PreferenceResult::invalid)
+        session.reportError("Saved ROM settings are invalid. Select your ROM folder again in Config.");
+    else if (preference == PreferenceResult::unreadable)
+        session.reportError("Cannot read saved ROM settings. Check permissions and select the folder in Config.");
 }
 
 Processor::~Processor() {

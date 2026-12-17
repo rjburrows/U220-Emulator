@@ -58,6 +58,9 @@ public:
     };
     std::future<FirmwareScan> scanFirmware(juce::String, bool selectFolder);
     juce::String status();
+    std::uint64_t statusRevision() const noexcept {
+        return session.statusRevision() * 2 + unsigned(hostRateSupported.load());
+    }
     std::future<juce::String> exportSysex(juce::File, bool allowIncomplete);
 
     NativeSession session;
@@ -85,7 +88,7 @@ private:
     void renderUntil(RenderBlock&, int end) noexcept;
     bool beginFirmwareBlock() noexcept;
     void deliverHostMidi(RenderBlock&, int samples, const juce::MidiBuffer&) noexcept;
-    void finishFirmwareBlock(RenderBlock&, int samples) noexcept;
+    void finishFirmwareBlock(RenderBlock&, int samples, bool publish = true) noexcept;
     void idleLoop();
     bool hasIdleWork() const noexcept;
     void stopAudition() noexcept;

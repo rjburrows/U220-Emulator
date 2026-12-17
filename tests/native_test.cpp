@@ -142,7 +142,7 @@ void checkPcmCards(const std::shared_ptr<const u220::NativeRoms>& roms, const u2
   const auto images = u220::prepareCards(slots);
   auto duplicateSlots = slots;
   const auto duplicateImages = u220::prepareCards(duplicateSlots);
-  check(duplicateImages == images, "identical validated raw card images share their storage");
+  check(duplicateImages == images, "identical validated cards share decoded storage");
   check(slots[0].mounted && slots[1].mounted && slots[reversed].number == 8 &&
         slots[!reversed].number == 9, "both raw PCM card identities are recognized");
   const auto beforeInsert = engine.view();

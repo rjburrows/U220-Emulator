@@ -16,8 +16,11 @@ struct PcmCardSlot {
     std::string path, sha256;
     unsigned number = 0;
     bool mounted = false;
+    std::string loadError; // Runtime diagnostics only. Never written to session data.
 };
 using PcmCardSlots = std::array<PcmCardSlot, pcmCardSlotCount>;
+std::shared_ptr<const u110::Bytes> decodeCard(const std::string&, const u110::Bytes&);
+// All shared images are in native wave address order.
 using CardImages = std::array<std::shared_ptr<const u110::Bytes>, pcmCardSlotCount>;
 
 struct CardAssignment {

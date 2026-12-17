@@ -3,7 +3,8 @@
 namespace {
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
-constexpr auto idleQuantum = 10ms;
+// Keep short host deadlines from coinciding with long bursts of idle work.
+constexpr auto idleQuantum = 5ms;
 constexpr auto panelTail = 1s;
 constexpr auto midiTail = 500ms;
 }
@@ -25,6 +26,7 @@ void Processor::releaseCompletedRestore() {
 void Processor::idleLoop() {
     auto serviceUntil = Clock::time_point::min();
     auto nextSlice = Clock::now();
+    double fractionalFrames = 0;
     while (!stopIdle.load(std::memory_order_relaxed)) {
         releaseCompletedRestore();
         const auto now = Clock::now();
@@ -43,22 +45,35 @@ void Processor::idleLoop() {
             serviceUntil = std::max(serviceUntil, now + midiTail);
         nextSlice = now + idleQuantum;
         int remaining = 0;
+        bool releaseTap = false;
         do {
             if (hostWaiting.load(std::memory_order_acquire)) break;
             std::unique_lock<std::mutex> lock(firmwareMutex, std::try_to_lock);
+            // A completed callback or rate change invalidates this entire quantum.
             if (!lock || hostWaiting.load(std::memory_order_acquire) ||
-                Clock::now() < Clock::time_point(std::chrono::milliseconds(lastHostBlock.load() + threshold)))
+                lastHostBlock.load(std::memory_order_acquire) != last)
                 break;
-            if (!remaining) remaining = int(hostRate / 100.);
+            const bool first = remaining == 0;
+            if (first) {
+                const auto exact = hostRate * idleQuantum.count() / 1000. + fractionalFrames;
+                remaining = int(exact);
+                fractionalFrames = exact - remaining;
+            }
             const int count = std::min(remaining, idleSliceFrames);
             // A tap can arrive between two slices of the same quantum.
-            if (session.needsFirmwareService()) serviceUntil = now + panelTail;
-            if (!beginFirmwareBlock()) break;
-            if (!audioGeneration) break;
+            const bool input = session.needsFirmwareService();
+            if (input) serviceUntil = now + panelTail;
+            if ((first || input || releaseTap || audition.load() || midiRecovery != MidiRecovery::none) &&
+                !beginFirmwareBlock()) break;
+            releaseTap = input;
+            if (!audioGeneration || session.fault.load()) break;
             juce::ScopedNoDenormals noDenormals;
             RenderBlock block;
             renderUntil(block, count);
-            finishFirmwareBlock(block, count);
+            // Give the host a chance to take ownership after each short slice.
+            // Publish stable display/SRAM once per quantum, or immediately for a handoff.
+            finishFirmwareBlock(block, count, remaining == count || hostWaiting.load() || input);
+            lock.unlock();
             if (pendingFirmwareTail.load(std::memory_order_relaxed))
                 serviceUntil = std::max(serviceUntil, now + midiTail);
             remaining -= count;
