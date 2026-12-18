@@ -4,6 +4,10 @@
 
 The 0.0.42 candidate includes updated documentation and packaging checks. Verify fresh installers, upgrades from 0.0.41 and DAW recall before publication.
 
+## Revised 0.0.42 candidate
+
+Local tests were reported successful before the revised installer run. The universal macOS build passed all 15 automated tests. Confirm the exact build revision when recording further installer and DAW results. These checks do not establish clean Windows or Intel Mac installation.
+
 ## First 0.0.42 installer run
 
 [Run 50305872126](https://github.com/rjburrows/U220-Emulator/actions/runs/50305872126) at `a968736` passed the macOS and Windows jobs and collected both platforms. For the revised candidate, compare the **Tools** build revision with the start of the source commit in `Build-info.json`. Check both Config layouts (Standalone launch policy and plug-in host recall), and verify the Windows checksum file on macOS.

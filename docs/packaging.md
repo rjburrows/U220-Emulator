@@ -2,7 +2,7 @@
 
 The public repository name is `U220-Emulator`. Preserve that capitalization in release links and clone instructions.
 
-A local preview PKG and manual ZIP were validated. The [GitHub workflow](https://github.com/rjburrows/U220-Emulator/actions/runs/50096081195) packaged both platforms at `a5e6fc7`. No public downloads are available. [Local build](testing.md) and [manual installation](installation.md) are available.
+A local preview PKG and manual ZIP were validated. The [GitHub workflow](https://github.com/rjburrows/U220-Emulator/actions/runs/50096081195) packaged both platforms at `a5e6fc7`. For internal testing, sign in and download **U220Emulator-installers** from a [successful workflow run](https://github.com/rjburrows/U220-Emulator/actions/workflows/package.yml). For public distribution, attach the verified files to the matching [release](https://github.com/rjburrows/U220-Emulator/releases). [Local build](testing.md) and [manual installation](installation.md) are available.
 
 Before packaging, select a reviewed commit, verify a fresh complete clone, run the source audit and repeat public tests without private media. Record the commit, platform, architectures, deployment target, compiler, JUCE revision, CMake options and file checksums. Verify output independently of installed copies. A successful rebuild establishes a working recipe. Binary identity requires a separate comparison.
 

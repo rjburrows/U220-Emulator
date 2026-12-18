@@ -2,7 +2,7 @@
 
 [macOS](#install-on-macos) · [Windows](#windows-x64-preview) · [Verify download](#verify-a-download) · [Required files](#rom-selection) · [First launch](#first-launch) · [Updates and removal](#updates-and-uninstallation)
 
-Download the [preview archive](../README.md#availability) and extract it. Choose the installer or the manual ZIP for your platform. Keep the files together for offline links. In packages built with these guides, open **Documentation/Guides.md**. In earlier builds look for the user guide under **Documentation/docs**.
+Choose the installer or manual ZIP for your platform from [preview downloads](../README.md#downloads). If you have a combined test archive, extract it first. Keep the files together for offline links. In packages built with these guides, open **Documentation/Guides.md**. In earlier builds look for the user guide under **Documentation/docs**.
 
 ## Preview packages
 

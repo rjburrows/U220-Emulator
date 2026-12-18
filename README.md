@@ -20,7 +20,13 @@ This preview is for personal exploration and demonstration. Roland Corporation h
 
 The universal Mac build includes both architectures. Logic Pro uses the Audio Unit (AU). Both installer builds passed on GitHub Actions. The unsigned macOS installer has been tested on Apple Silicon. Installation on Windows and operation on an Intel Mac still need testing. See [known limitations](docs/known-limitations.md).
 
-If you have repository access, sign in to GitHub and open the [installer builds](https://github.com/rjburrows/U220-Emulator/actions/workflows/package.yml?query=branch%3Amain+is%3Asuccess). Choose the latest successful run and download **U220Emulator-installers** under **Artifacts**. Extract the archive for the macOS `.pkg`, Windows `Setup.exe`, manual ZIPs and checksums. The combined download is available for 14 days. See [installation, updates and removal](docs/installation.md).
+### Downloads
+
+Open [GitHub Releases](https://github.com/rjburrows/U220-Emulator/releases) and look for **U-220 Emulator 0.0.42** under pre-releases. Expand **Assets**. Choose the universal `.pkg` for macOS or the x64 `-Setup.exe` for Windows. For manual installation, choose the platform ZIP. The automatic source archives contain code only.
+
+Check the matching SHA-256 file before installing. Both installers are unsigned and the Mac build is not notarized. Back up projects and saved defaults before updating. [Installation, updates and removal](docs/installation.md) · [Preview notes](docs/preview-notes.md)
+
+If the preview is not listed yet, see [Build and test](#build-and-test).
 
 ## First sound
 
