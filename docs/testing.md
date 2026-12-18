@@ -1,10 +1,10 @@
-# Building and testing 0.0.41
+# Building and testing 0.0.42
 
 Start with a complete local clone of the commit under review and an empty build directory. Keep test media outside the checkout. These commands assume the repository root. Use CMake 3.22 or later, a C++17 compiler for the core, C++20 for the JUCE integration and Python 3.9 or later for the audit. The macOS build also needs Xcode command line tools. The macOS release target is universal (arm64 and x86_64). Run tests natively on each available Mac.
 
 ## Offline source audit
 
-Run `python3 tools/audit_source.py` from a full clone. Review `git status --short --ignored` and `git diff --check` separately. The audit checks reachable Git trees, current tracked and nonignored files, known text patterns, reviewed notice and vendor hashes, and the panel screenshot. It cannot detect every encoded asset, validate rights or examine files outside the checkout. Check each staged change before publishing. Avoid uploading build or working directories.
+Run `python3 tools/audit_source.py` from a full clone. Review `git status --short --ignored` and `git diff --check` separately. The audit checks reachable Git trees, current tracked and nonignored files, known text patterns, reviewed notice and vendor hashes, and the reviewed panel and settings screenshots. It cannot detect every encoded asset, validate rights or examine files outside the checkout. Check each staged change before publishing. Avoid uploading build or working directories.
 
 ## Public core tests
 

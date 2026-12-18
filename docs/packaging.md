@@ -2,13 +2,13 @@
 
 The public repository name is `U220-Emulator`. Preserve that capitalization in release links and clone instructions.
 
-A local preview PKG and manual ZIP were validated. The manual workflow has yet to run on GitHub. No public downloads are available. [Local build](testing.md) and [manual installation](installation.md) are available.
+A local preview PKG and manual ZIP were validated. The [GitHub workflow](https://github.com/rjburrows/U220-Emulator/actions/runs/50096081195) packaged both platforms at `a5e6fc7`. No public downloads are available. [Local build](testing.md) and [manual installation](installation.md) are available.
 
 Before packaging, select a reviewed commit, verify a fresh complete clone, run the source audit and repeat public tests without private media. Record the commit, platform, architectures, deployment target, compiler, JUCE revision, CMake options and file checksums. Verify output independently of installed copies. A successful rebuild establishes a working recipe. Binary identity requires a separate comparison.
 
 For each platform, allow only intended executables and resources, instructions, build metadata, license notices and matching source. Include the [license register](licensing.md), applicable original license texts and local build transformations. Confirm corresponding source availability for the actual dependencies. Exclude test media, user settings, captures, private logs, DAW data and personal paths. Review the final extracted contents, verify signatures and test install, update and removal on clean machines.
 
-Windows compilation, final package inspection, signing and hosted validation remain outstanding. Do not present a locally signed bundle as a notarized download.
+Windows compilation and automated tests passed. Validate the installed Windows payload, upgrades and real host behavior separately. Do not present a locally signed bundle as a notarized download.
 
 ## Universal macOS preflight
 

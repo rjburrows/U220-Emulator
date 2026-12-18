@@ -80,12 +80,21 @@ class Packaging(unittest.TestCase):
         pkg.documentation(self.stage, {})
         docs = self.stage / "Documentation"
         self.assertEqual((docs / "QuickStart.txt").read_bytes(), (self.stage / "README.txt").read_bytes())
+        self.assertIn("(docs/standalone.md)", (docs / "Guides.md").read_text(encoding="utf-8"))
+        self.assertIn("(#rom-selection)", (docs / "Installation.md").read_text(encoding="utf-8"))
         for page in [*docs.glob("*.md"), *(docs / "docs").glob("*.md")]:
             for url in pkg.re.findall(r"\]\(([^)]+)\)", page.read_text(encoding="utf-8")):
                 if url.startswith("https://"):
                     continue
-                target = (page.parent / url.split("#")[0]).resolve()
+                path, _, fragment = url.partition("#")
+                target = (page.parent / path).resolve() if path else page
                 self.assertTrue(target.exists() and docs in target.parents, (page, url))
+                if fragment:
+                    self.assertTrue(target.is_file(), (page, url))
+                    headings = pkg.re.findall(r"^#+ (.*)$", target.read_text(encoding="utf-8"), pkg.re.M)
+                    anchors = {pkg.re.sub(r"[^\w -]", "", h.strip().lower()).replace(" ", "-")
+                               for h in headings}
+                    self.assertIn(fragment, anchors, (page, url))
 
     def test_installer_identity(self):
         recipe = (pkg.REPO / "packaging/windows/U220Emulator.iss").read_text()

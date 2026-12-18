@@ -1,35 +1,67 @@
 # Playing the U-220
 
-## Front panel
+![U-220 front panel with Acoust Piano selected](images/u220-panel.png)
 
-Select a firmware folder in Config. The display shows the current patch and part settings. Audition plays C4. VALUE changes the current selection. In patch play, select stored patches with VALUE or send a program change on the configured control channel (normally 16). Use Data → Write → Patch to keep edits in a slot before changing patches.
+## First sound
 
-Command-click MARK or JUMP to hold it. Click the second key normally. Command-click the highlighted key again to release it, or Command-click the other modifier to switch. Only one modifier can latch. JUMP plus VALUE + opens ROM Play. Config → Zoom adjusts the display in 25% steps from 75% to 250%.
+1. [Install the emulator](installation.md). Open Standalone or insert the AU or VST3 on an instrument track.
+2. Choose **Config → ROM folder**. Select [one program ROM and six wave ROMs](installation.md#rom-selection). Both optional card slots can stay empty.
+3. Wait for **U220 Ready**. With initialized memory you should see **P-01 Acoust Piano**. Press **Audition** or play middle C on channel 1. A restored session can open on a different patch.
+4. Try **VALUE ▲** and **VALUE ▼** in Play mode. Empty slots are expected before loading a bank. If the keyboard is silent, check [audio and MIDI](standalone.md).
 
-## Parts and effects
+For a keyboard, audio interface or saved session, follow [Standalone setup](standalone.md). A factory bank is separate from the firmware. [Load your own bank](midi-and-sysex.md) if the initialized sounds differ from what you expect.
 
-Assign MIDI receive channels to six melodic parts and rhythm. To diagnose notes dropping out, isolate rhythm, check layered parts and review voice reservations with the same bank loaded. A partial performance dump can depend on timbres or rhythm data already in memory.
+## Using the front panel
 
-Enable Chorus and Reverb under Edit → Setup → Effect. Set part routing under Edit → Patch → Part → Output. Enable Direct 1 or Direct 2 in a multi-output host for separate stereo feeds. Disabled pairs fold into Mix. The master trim controls Mix. These are three stereo pairs, so parts sharing a pair also share its host output.
+**Config → Zoom** scales the editor from 75% to 250%.
 
-## Optional PCM cards
-
-Click or right-click either slot, or use Config → PCM cards. Choose **Insert PCM card** and select a recognized 512 KiB raw SN-U110 image. Choose **Remove PCM card** to eject. Duplicate assignments are rejected. In Edit → Timbre → Tone, select the medium and tone. Write the timbre before changing it. Projects store paths and fingerprints. Reinsert the matching image if a slot becomes unavailable.
-
-## Troubleshooting
-
-| Symptom | Check |
+| Control | What it does |
 |---|---|
-| No firmware listed | Check the [ROM table](installation.md#required-roms), extension, byte length, duplicates and access to the selected folder. |
-| Only Acoust Piano | Blank initialization is expected. Load your own bank and prepare a [default](session-persistence.md). |
-| MIDI activity but silence | Check receive channel, timbre, missing card, part level and host outputs. Try Audition on initialized memory in a new instance. |
-| Dump received but no change | Check [SysEx routing](sysex-input.md), device ID and receive settings. Confirm the target patch or request readback. |
-| Save disabled | Let the sender finish and stop sending MIDI. Wait for the processing indicator to clear. |
-| Audio stopped | Inspect Tools, save your project and try Warm boot. Cold boot initializes blank memory. |
-| Dropouts after transport restart | Increase the buffer and reduce active instances. Report the host and buffer details. |
+| EDIT and EXIT | Enter editing or back out of a menu. |
+| DATA and ENTER | Open data operations or confirm the displayed choice. |
+| CURSOR ◀ / ▶ | Move between pages or fields. |
+| VALUE ▼ / ▲ | Change a selection or value. |
+| PART / INST ◀ / ▶ | Select a part or rhythm instrument where applicable. |
+| MIDI MESSAGE | Shows activity. Verify changes on the instrument. |
+| VOLUME | Adjust Mix. Use the host faders for Direct 1 and Direct 2. |
 
-### Troubleshooting media after a restore
+Command-click **MARK** or **JUMP** on macOS, or Ctrl-click on Windows. Click the second key normally. Only one modifier can be held. Repeat the modified click to cancel or choose the other modifier to switch. Try **JUMP** with **VALUE ▲** for ROM Play.
 
-If Config asks you to select the ROM folder again, check whether the saved settings were malformed or unreadable. Re-select the folder after restoring access. A skipped unrelated file in Config does not prevent a verified ROM set from loading. Incorrect files using a required ROM filename and duplicate matching dumps still prevent loading.
+## Editing and writing a patch
 
-A saved PCM card can remain assigned to a slot while its file is missing or invalid. Inspect the slot in Config, restore the expected file or select the correct image, then check the affected parts. A valid second card can still be used. Slot errors are temporary and are not stored in your project.
+A tone supplies the recorded sound. A timbre sets how that tone plays. A patch combines parts that refer to timbres, so changing a shared timbre can affect several patches.
+
+1. Back up the sounds you want to keep. Select a patch and use **EDIT → Patch → Part** to choose a part. Check its assigned timbre and change its level or pan. Listen before writing.
+2. For a different source sound, use **EDIT → Timbre → Tone** to select the medium and tone. If saving a modified timbre, choose **DATA → Write → Timbre**. Verify the destination and make sure the part references the intended timbre.
+3. Choose **DATA → Write → Patch**. Check the destination before confirming with **ENTER**. Return to Play and recall the patch to check it.
+
+Write edits before switching patches. To preserve the instrument in a song, save the DAW project too. See [saving choices](standalone.md#save-a-session-or-bank).
+
+## Six parts in one DAW instance
+
+Route two MIDI tracks to the same plug-in on channels 1 and 2. Give two active melodic parts those receive channels and different timbres. Test each track alone. Use the same channel on two parts for a layer. Repeat with additional channels for up to six melodic parts.
+
+The rhythm part has its own receive channel and setup. For example, set it to channel 10 and send the drum track there. Check the actual assignment after loading a bank. The control channel, normally 16, selects whole patches by Program Change.
+
+If adding drums cuts off sustained chords, mute rhythm and replay the same bars. Check layered sounds, voice reservations and the rhythm setup referenced by the patch. A performance dump may omit that setup or the timbres it needs. Compare against a known complete bank in a separate instance before changing reservations.
+
+## Recording separate outputs
+
+Enable the multi-output instrument in the host. Assign parts under **EDIT → Patch → Part → Output**. Keep the melody on Mix, try bass on Direct 1 and route a third part to Direct 2. See the [Logic and VST3 walkthrough](host-multi-output.md).
+
+## Effects and output routing
+
+Enable the global switches under **EDIT → Setup → Effect**. Check the patch’s chorus and reverb settings and each part’s output assignment. For a first comparison, listen to one part in Mix while toggling each effect separately.
+
+## PCM cards
+
+Click or right-click a slot, or choose **Config → PCM cards**. Select **Insert PCM card** and choose a recognized 512 KiB image. Select the medium and tone under **EDIT → Timbre → Tone**. See [card setup and recovery](pcm-cards.md).
+
+## Moving sounds and saving your setup
+
+- [Load a bank or send a dump](midi-and-sysex.md). Check the destination before saving.
+- **Config → Save Current State as Default** prepares new instances for the selected revision. A saved DAW project keeps its own sound.
+- Standalone normally resumes the previous session. See [startup and recovery](startup-defaults.md).
+- **Warm boot** keeps sound memory. **Cold boot** initializes memory and can discard unsaved edits.
+
+[Get help](troubleshooting.md) · [Preview notes](preview-notes.md) · [Documentation](README.md)

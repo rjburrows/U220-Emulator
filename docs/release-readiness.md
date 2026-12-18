@@ -1,17 +1,25 @@
 # U-220 experimental preview checklist
 
-**0.0.41 · local source preparation · 15 December 2026**
+**0.0.42 · 18 December 2026**
 
-This is a local review record. No public distribution or installer is authorized by this checklist. The build tested here uses the source at `d802edb`. Later documentation, notices and audit tooling do not change the executable.
+The 0.0.42 candidate includes updated documentation and packaging checks. Verify fresh installers, upgrades from 0.0.41 and DAW recall before publication.
 
-## Completed preparation
+## Previous build evidence
+
+The [installer run](https://github.com/rjburrows/U220-Emulator/actions/runs/50096081195) built commit `a5e6fc7`. The macOS and Windows jobs and combined checksum check passed. Independent checks matched the archive digest, both installers, both manual ZIPs and the two source snapshots. The Mac package check covered 93 files, four components and three universal signatures. The Windows ZIP check covered 83 files. The installed Mac build record matched the commit.
+
+This record predates the documentation refresh. Rebuild before distributing revised guides. Windows installer extraction and clean-machine host acceptance remain separate checks.
+
+## Earlier preparation
+
+The following checks began on 15 December at `d802edb`. Later builds include executable changes.
 
 | Phase | Evidence |
 |---|---|
 | 1. Terminology | [README](../README.md) uses the D-20 experimental test build wording and a ROM-free render from the U-220 editor. The host program name is U-220 Emulator. Existing identifiers and legacy state tag remain compatible. |
 | 2. Attribution | [Licenses](licensing.md), [source register](upstream.md) and pinned dependency notices. Original imported headers and notices are preserved. |
 | 3. Instructions | [Installation](installation.md), [playing](user-guide.md), [SysEx](sysex-input.md), [defaults](session-persistence.md), [history](history.md) and [limitations](known-limitations.md). |
-| 4. Repository | Reviewed tracked paths, history, candidate files, author metadata, notice hashes, historical imports and Git exclusions. A Windows path in an inherited CPU comment belongs to upstream provenance. Only the reviewed editor image is allowed as binary content. |
+| 4. Repository | Reviewed tracked paths, history, candidate files, author metadata, notice hashes, historical imports and Git exclusions. A Windows path in an inherited CPU comment belongs to upstream provenance. The audit pins each reviewed editor image by path and digest. |
 | 5. Input handling | Bounded ROM settings reads, state XML preflight, stricter numeric fields, synthetic negative cases, source gate and sanitizer checks. See [security reporting](../SECURITY.md). |
 | 6. Clean source build | Fresh local Git clone, external JUCE 8.0.15, macOS arm64, Apple Clang 21, CMake 4.4.5. All three Release targets built. No application or installed plug-in replacement. |
 
@@ -28,9 +36,15 @@ This is a local review record. No public distribution or installer is authorized
 ## Before any public binary release
 
 1. Recheck the exact commit, notice inventory, platform-specific components and corresponding source. Verify all extracted archive contents and the private reporting route. The [source audit](testing.md#source-archive-check) is one safeguard.
-2. Validate [Windows packaging](packaging.md), then review hosted builds, architecture coverage, checksums, signing disclosure and installation on clean machines. Intel and Windows are unverified.
+2. Validate the installed [Windows payload](packaging.md), then review hosted builds, architecture coverage, checksums, signing disclosure and installation on clean machines. Intel and Windows are unverified.
 3. Run [manual acceptance](development-plan.txt) in Logic Pro and a VST3 DAW. Cover fresh insertion, paused clicks, project recall, multi-output routing, real IAC and physical MIDI, both card slots, factory banks and rhythm voice sharing. Retest all firmware revisions. Record performance at practical buffer sizes.
 4. Review open issues and known limitations. Choose the release number and obtain explicit approval before publication.
+
+## GitHub publication checks
+
+- Before changing visibility, review the exact release commit, author metadata, tracked media, Git history and Actions logs and artifacts. Confirm the two issue templates are on the default branch.
+- Once public, enable [private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository). Confirm the reporting option is available to a non-maintainer before announcing the release.
+- Verify the issue chooser, release links, installer filenames, source commit and checksums from a signed-out browser. Keep the experimental build marked as a pre-release.
 
 ## Universal macOS follow-up
 

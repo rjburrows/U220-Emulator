@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import plistlib
+import posixpath
 import re
 import shutil
 import struct
@@ -190,9 +191,20 @@ def documentation(stage, report):
     shutil.copyfile(REPO / "packaging/README.txt", stage / "README.txt")
     shutil.copyfile(REPO / "README.txt", docs / "README.txt")
     shutil.copyfile(stage / "README.txt", docs / "QuickStart.txt")
-    (docs / "Installation.md").write_text(
-        "See [installation and removal](docs/installation.md) and [licenses](docs/licensing.md).\n",
-        encoding="utf-8")
+    # Keep the same offline starting points as the U-110 distribution.
+    for source, dest in (("installation.md", "Installation.md"), ("README.md", "Guides.md")):
+        def redirect(match):
+            link = match.group(1)
+            relative, separator, fragment = link.partition("#")
+            if not relative or re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", relative):
+                return match.group(0)
+            target = posixpath.normpath(posixpath.join("docs", relative))
+            if target.startswith(("../", "/")) or not (docs / target).is_file():
+                raise ValueError(f"Missing guide target in {source}: {link}")
+            return "](" + target + separator + fragment + ")"
+
+        text = (docs / "docs" / source).read_text(encoding="utf-8")
+        (docs / dest).write_text(re.sub(r"\]\(([^)\s]+)\)", redirect, text), encoding="utf-8")
     archive = docs / "U220-Emulator-source.zip"
     run("git", "archive", "--format=zip", "-o", archive, "HEAD", cwd=REPO)
     audit_source.check_archive(archive)

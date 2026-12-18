@@ -1,17 +1,17 @@
-MIDI Vintage U-220 Emulator
-Experimental test build
+U-220 Emulator | Independent experimental test build
 
-Close your DAW and standalone app before upgrading. Back up your work.
-Supply your own firmware and all six sound ROMs. Choose the folder in Config.
-No ROMs, card images or saved sessions are included.
+Close your DAW and Standalone before updating. Back up projects and banks.
+Supply your own authorized U-220 firmware and six internal wave ROMs.
+Select their folder in Config and press Audition when U220 Ready appears.
 
-macOS universal
-Use Customize to select the standalone app, AU for Logic Pro and/or VST3.
-Check for older copies in your personal plug-in folders before using system-wide copies.
+For a keyboard or sound device, open Options > Audio/MIDI Settings.
+Save your DAW project for track recall. A startup default applies to new instances.
 
-Windows x64
-Select the standalone app and/or VST3. Keep the shared VST3 folder unless
-your host scans a different location. Rescan your DAW after installation.
+On macOS, choose Standalone, AU or VST3 in Customize. Logic Pro uses AU.
+On Windows x64, choose Standalone or VST3 and confirm the scan folder.
+Avoid duplicate copies in your user and system plug-in folders.
 
-Manual installation and removal instructions are in Documentation/Installation.md.
-The preview has no developer signing or notarization guarantee.
+Open Documentation/Installation.md for installation, updates and removal.
+Open Documentation/Guides.md for playing, MIDI, saving and troubleshooting.
+See Documentation/U220-Emulator-source.zip and Documentation/Licenses.
+Roland Corporation has no affiliation with this project and does not endorse it.

@@ -1,29 +1,50 @@
 # Roland U-220 emulator
 
-![U-220 Emulator front panel before ROM selection](docs/images/u220-panel.png)
+![U-220 Emulator front panel showing P-01 Acoust Piano on MIDI channel 1 and two empty PCM card slots](docs/images/u220-panel.png)
 
-**0.0.41 is an experimental test build** of MIDI Vintage's independent, firmware-driven U-220 Emulator. It runs the original firmware for patch editing, front-panel operation and MIDI processing. The emulated sound engine provides RS-PCM playback, six melodic parts, a rhythm part, chorus and reverb.
+An independent, firmware-driven Roland U-220 emulator. **Version 0.0.42 is an experimental test build.** The original firmware runs the front panel, patch editor and MIDI processing. You can play six melodic parts and a rhythm part, store 64 patches, add chorus and reverb, and use two PCM cards.
 
-This preview is intended for personal exploration and demonstration. Roland Corporation has no affiliation with this project and has neither endorsed nor sponsored it. Credit for the original instrument, firmware, sound data, branding and documentation belongs to Roland Corporation and the respective rights holders.
+This preview is for personal exploration and demonstration. Roland Corporation has no affiliation with this project and has neither endorsed nor sponsored it. Credit for the original instrument, firmware, sounds, branding and documentation belongs to Roland Corporation and the respective rights holders.
 
-**Bring your own authorized ROM dumps.** This project supplies and downloads no Roland ROMs, card images, factory banks or original manuals. Software licenses apply separately. See [copyright and licenses](docs/licensing.md).
+**Bring your own authorized ROM dumps.** The project supplies and downloads no Roland ROMs, PCM card images, factory banks or original manuals. See [copyright and licenses](docs/licensing.md).
+
+[User guide](docs/user-guide.md) · [Preview notes](docs/preview-notes.md) · [Troubleshooting](docs/troubleshooting.md) · [Documentation](docs/README.md)
 
 ## Availability
 
-The universal macOS build includes native Apple Silicon and Intel code in each format (Standalone, Audio Unit and VST3). The [experimental preview](docs/preview-notes.md) was installed locally on Apple Silicon. Native Intel hardware and Windows x64 validation are pending. There are no public downloads yet. [Build and install locally](docs/installation.md) or review the [remaining limitations](docs/known-limitations.md).
+| Platform | Standalone | AU | VST3 |
+|---|---|---|---|
+| macOS 11 or later, Apple Silicon or Intel | Yes | Yes | Yes |
+| Windows x64 | Yes | — | Yes |
+
+
+The universal Mac build includes both architectures. Logic Pro uses the Audio Unit (AU). Both installer builds passed on GitHub Actions. The unsigned macOS installer has been tested on Apple Silicon. Installation on Windows and operation on an Intel Mac still need testing. See [known limitations](docs/known-limitations.md).
+
+If you have repository access, sign in to GitHub and open the [installer builds](https://github.com/rjburrows/U220-Emulator/actions/workflows/package.yml?query=branch%3Amain+is%3Asuccess). Choose the latest successful run and download **U220Emulator-installers** under **Artifacts**. Extract the archive for the macOS `.pkg`, Windows `Setup.exe`, manual ZIPs and checksums. The combined download is available for 14 days. See [installation, updates and removal](docs/installation.md).
 
 ## First sound
 
-1. Put one supported firmware image and all six sound ROMs in a folder. Check the [filenames and SHA-256 values](docs/installation.md#required-roms).
-2. Open the app or insert the instrument in a host. In Logic Pro choose the MIDI Vintage AU. Select the folder in **Config**.
-3. With initialized memory, expect **P-01 Acoust Piano**. Press **Audition** or play MIDI channel 1. Empty patch slots are normal before loading a bank.
-4. To start new instances with your preferred bank, import your own capture with **SysEx → Load .syx**. After the transfer finishes, check the sound and choose **Config → Save Current State as Default**. Existing projects keep their own sound.
+1. Put one supported U-220 program ROM and all six internal wave ROMs in one folder. Check the [filenames and SHA-256 values](docs/installation.md#rom-selection). You can leave the PCM card slots empty.
+2. Open the standalone app or insert the instrument in your DAW. In Logic Pro, choose **MIDI Vintage → U-220 Emulator → Stereo**. Open **Config** and select your ROM folder.
+3. Wait for **U220 Ready**. With initialized memory, the display reads **P-01: Acoust Piano**. Press **Audition** or play a note on MIDI channel 1.
+4. To start new instances with your own bank, choose **SysEx → Load .syx**. Wait for the transfer to finish, check the sound, then choose **Config → Save Current State as Default**. Existing projects keep their saved sounds.
+
+Initialized memory can differ from a factory bank. Empty patch slots do not by themselves indicate missing ROMs. See [Standalone audio and MIDI](docs/standalone.md) and [saving your work](docs/standalone.md#save-a-session-or-bank).
 
 ## Playing and recording
 
-- [User guide](docs/user-guide.md) covers part outputs, effects, PCM slots, panel shortcuts and troubleshooting.
-- [Logic Pro, IAC and SysEx](docs/sysex-input.md) explains recorded dumps. In the AU a selected direct input takes precedence for SysEx. Keep notes and controllers on the instrument track.
-- [Session persistence](docs/session-persistence.md) explains project recall, standalone resume, cold boot and shared defaults.
+Use **Config → Zoom** to scale the editor from 75% to 250%. See [panel shortcuts and editing](docs/user-guide.md#using-the-front-panel).
+
+- **Patches and parts.** Select patches with **VALUE ▲ / ▼**. The control channel is normally 16. Each part has its own receive channel. [Play multiple parts and rhythm](docs/user-guide.md#six-parts-in-one-daw-instance)
+- **Separate outputs.** Select the multi-output AU or enable the VST3 output buses. Use Mix, Direct 1 and Direct 2 as three stereo pairs. Disabled direct buses fold into Mix. [Output routing](docs/host-multi-output.md)
+- **PCM cards.** Right-click a slot or use **Config → PCM cards**. Choose a medium and tone in **EDIT → Timbre → Tone**. Keep the image files available for project recall. [Card setup](docs/pcm-cards.md)
+- **Startup and recall.** Standalone normally resumes your last session. Choose **On launch: Use startup default** to start with the same bank as new plug-in instances. Each firmware revision has its own default. [Startup guide](docs/startup-defaults.md)
+
+## Logic Pro and SysEx
+
+For a recorded dump, send an External MIDI track to a dedicated IAC bus. In the U-220 AU choose that bus under **SysEx → SysEx MIDI In**. Keep notes and controllers on the instrument track. While a direct input is selected the AU ignores host SysEx to prevent duplicate transfers. Choose **None** to receive host SysEx again.
+
+All three formats can use virtual or physical ports. Match the device ID and enable reception before sending a bank. Use **Save .syx** to export complete messages captured from a firmware dump. [Logic Pro and native SysEx setup](docs/midi-and-sysex.md#sending-sysex-to-the-logic-pro-software-instrument) · [Patch editors](docs/midi-and-sysex.md#connecting-a-patch-editor)
 
 ## Origins and thanks
 
@@ -31,12 +52,29 @@ This project builds on the D-20 and U-110 emulator work. Thanks to the Di-111 an
 
 ## AI Coding Assist Note
 
-I developed this software with AI coding assistance from Codex. My background is in programming and building technical systems. I did not write every line by hand. I have focused on CPU and memory use, reliable operation and testing. Please report problems with the steps needed to reproduce them.
+I developed this emulator with AI coding assistance from Codex. My background is in programming and building technical systems. I didn’t write every line by hand. I’ve focused on CPU and memory use, reliable operation and testing. If something goes wrong, please [report the problem](CONTRIBUTING.md) with the error message and the steps to reproduce it.
 
 ## Development
 
-[Builds and tests](docs/testing.md) · [History](docs/history.md) · [Preview checklist](docs/release-readiness.md) · [Technical notes](README.txt)
+[Documentation](docs/README.md) · [Test results](docs/release-readiness.md) · [Build and test](#build-and-test) · [Installer workflow](docs/packaging.md) · [Development history](docs/release-history.md)
 
-Read [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) before submitting reports. Keep proprietary media, personal projects and saved sound memory private.
+Please read [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) before submitting a report. Keep ROMs, sound banks, personal projects and saved memory private.
 
 Project code is licensed under [GNU AGPLv3](LICENSE). Imported components retain their own [notices and licenses](docs/licensing.md).
+
+## Build and test
+
+<details>
+<summary>Build from source and run the tests</summary>
+
+Use CMake 3.22 or later, Python 3.9 or later and a C++17 compiler for the core. The plug-in build needs C++20 and the pinned JUCE revision.
+
+```sh
+cmake -S . -B build/core -DCMAKE_BUILD_TYPE=Release -DU220_BUILD_PLUGIN=OFF
+cmake --build build/core --parallel 4
+ctest --test-dir build/core --output-on-failure
+```
+
+This builds the core only. Follow [the full build instructions](docs/testing.md#build-all-three-formats) for the macOS app and plug-ins or [packaging](docs/packaging.md) for release targets. Private integration tests skip without authorized test media.
+
+</details>

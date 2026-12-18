@@ -10,4 +10,6 @@
 | [IC25 reference](../references/ostrich220.json) | Kautz's BSD header supports offline probes and tests. The separate Ostrich220 framework was consulted for wiring and is outside the build. |
 | [MAME catalogue](https://github.com/mamedev/mame/blob/master/hash/u110_card.xml) | Card names and CRC identities informed [card detection](../src/pcm_cards.cpp). No card audio is present. |
 
+The inherited CPU notice links to `boot-timer1-mapping.md` and `panel-and-battery-mapping.md` in the original D-20 documentation. Those files are outside this project.
+
 Historical notices may refer to earlier instruments, paths and experiments. Preserve them as received. In particular, the D-20 timer documentation links in the CPU notice refer to the originating D-20 project. The LP notice describes an earlier U-110 experiment. See [current licensing](licensing.md) and [engine ownership](threading.txt) for this build.

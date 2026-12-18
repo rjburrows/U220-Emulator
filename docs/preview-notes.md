@@ -1,20 +1,35 @@
-# U-220 Emulator 0.0.41 — experimental test build
+# U-220 Emulator 0.0.42
 
-MIDI Vintage’s independent U-220 Emulator runs the original instrument firmware. The preview includes six melodic parts, a rhythm part, chorus and reverb, two PCM card slots and separate DAW output buses.
+**Experimental test build** for personal exploration and demonstration. Back up important banks and test existing projects on copies.
 
-**You need your own supported firmware image and six sound ROMs.** Check the [ROM list](installation.md#required-roms) before starting. No Roland firmware, samples, card images or factory dumps are included or downloaded. This project is independent of Roland Corporation.
+## What changed
 
-## Getting started
+Version 0.0.42 adds illustrated guides for setup, MIDI, audio routing and recovery. Open Documentation/Guides.md in the distribution. The instrument retains the engine from the final 0.0.41 build, which improves audio handover when a host resumes processing, shares decoded PCM card data and reports missing cards and ROM folder problems more clearly. Performance varies with workload. See [timing results](timing-041.txt).
 
-1. Close your DAW. If moving from a user-folder installation to the system-wide Mac installer, [back up and move the old copies](installation.md#preview-packages) first.
-2. Choose the ROM folder in **Config**. On initialized memory, try **Audition** on P-01 Acoust Piano. Other patches can be empty until you load your own bank.
-3. Use **SysEx → Load .syx** for a file. For recorded transfers in Logic Pro, follow the [IAC setup](sysex-input.md). Selecting a direct AU SysEx input gives it priority over host SysEx.
-4. Save a [startup default](session-persistence.md) for new instances. Existing DAW projects recall their own state. Back up prior sessions before trying this build.
+## Platforms and testing
 
-## Preview status
+The results below cover the preceding 0.0.41 build. Repeat installation and host checks with the new candidate.
 
-The macOS package includes the standalone app, Audio Unit and VST3 for Apple Silicon and Intel. Installation was tested on Apple Silicon. The installer is unsigned and the bundles are ad hoc signed. Native Intel hardware, macOS 11 runtime and Windows x64 still need validation. No public downloads are available yet.
+| Platform | Formats | Validation |
+|---|---|---|
+| macOS 11 or later, Apple Silicon | Standalone, AU, VST3 | Universal build and Apple Silicon installation checked. The minimum OS remains untested. |
+| macOS, Intel | Standalone, AU, VST3 | Native Intel execution remains untested. |
+| Windows x64 | Standalone, VST3 | Automated tests and packaging passed. Clean installation and DAW checks remain open. |
 
-See [known limitations](known-limitations.md) for polyphony, timing and host behavior. For feedback include your OS, host, format, sample rate, buffer size, firmware revision and steps to reproduce. Keep ROMs, private sessions and sound dumps out of reports.
+Both installers are unsigned. The Mac bundles use ad hoc signatures without notarization. See [test scope](release-readiness.md).
 
-[Installation](installation.md) · [User guide](user-guide.md) · [Credits and licences](licensing.md)
+## Getting started or updating
+
+1. [Install the preview](installation.md) with your DAW closed. Back up older manual copies first.
+2. Supply [one supported firmware and six wave images](installation.md#rom-selection). **Audition** should play Acoust Piano with initialized memory.
+3. [Load your own bank](midi-and-sysex.md), then [save a starting state](startup-defaults.md). A factory bank is separate from the ROMs.
+
+**Back up Defaults before switching builds.** Earlier 0.0.41 binaries cannot read defaults rewritten with the new checksum. Update all installed formats together. DAW project state remains compatible.
+
+## Known limits
+
+- Test rhythm and layered sounds with the intended timbres and rhythm setup.
+- Very small buffers can cause dropouts with several instances.
+- Physical MIDI, hardware timing and host behavior need further comparisons.
+
+[User guide](user-guide.md) · [Known limitations](known-limitations.md) · [Troubleshooting and reports](troubleshooting.md#reporting-a-problem) · [Development history](release-history.md)

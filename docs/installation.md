@@ -1,24 +1,60 @@
-# Installation and ROM setup
+# Installation and ROM requirements
 
-## Local macOS build
+[macOS](#install-on-macos) · [Windows](#windows-x64-preview) · [Verify download](#verify-a-download) · [Required files](#rom-selection) · [First launch](#first-launch) · [Updates and removal](#updates-and-uninstallation)
 
-Each universal bundle runs natively on Apple Silicon and Intel. Use your DAW in native mode. Hardware testing so far covers Apple Silicon. Use the [source build instructions](testing.md) and quit your DAWs before replacing local bundles. There is no public installer or notarized download for this revision.
+Download the [preview archive](../README.md#availability) and extract it. Choose the installer or the manual ZIP for your platform. Keep the files together for offline links. In packages built with these guides, open **Documentation/Guides.md**. In earlier builds look for the user guide under **Documentation/docs**.
 
-In `build/juce/plugin/U220Emulator_artefacts/Release`, open the appropriate format folder. Back up the previous bundles before replacing them. Avoid merging bundle contents.
+## Preview packages
 
-| Format | User installation location |
-|---|---|
-| Standalone | `~/Applications/U-220 Emulator.app` |
-| AU | `~/Library/Audio/Plug-Ins/Components/U-220 Emulator.component` |
-| VST3 | `~/Library/Audio/Plug-Ins/VST3/U-220 Emulator.vst3` |
+Use the appropriate installer or ZIP below. For a source build, follow [Building and testing](testing.md).
 
-Use a clean local build folder. If macOS reports Finder information or a resource fork, recreate a clean copy from the trusted build using `ditto --norsrc --noextattr` and verify it with `codesign --verify --deep --strict`. Local signature validation does not establish notarization. Restart the DAW and rescan the instrument if needed. Remove the three bundles to uninstall. Keep settings and user states unless you intentionally want to remove them.
+## Verify a download
 
-## Required ROMs
+Both installers are unsigned. Verify the package before opening it. Use a trusted build and check the downloaded file against its platform’s SHA-256 manifest. On macOS run `shasum -a 256 "installer.pkg"`, or in Windows PowerShell run `Get-FileHash .\installer.exe -Algorithm SHA256`. Substitute the actual filename. If the digest differs, stop and obtain a fresh copy.
 
-You need seven files in one directory. Choose **one** 128 KiB firmware revision and supply **all six** 512 KiB wave images. The embedded SN-U110-08 and SN-U110-09 sounds are required even when both external slots are empty. A U-110 program ROM cannot substitute for U-220 firmware.
+## Install on macOS
 
-Use your own authorized dumps. Config checks regular `.bin` and `.rom` files directly in the selected directory. Renaming is supported when the byte length and SHA-256 match. Remove duplicate images and incorrectly named substitutes. Keep the directory dedicated to these files. The scanner accepts up to 128 candidates and rejects files over 512 KiB.
+Quit the standalone app and all DAWs. Back up older copies. Choose one
+installation method to avoid duplicate plug-ins.
+
+- **Installer** — Open the universal macOS package. Use **Customize** to select
+  the standalone app, AU for Logic Pro or VST3. Documentation is installed in
+  `/Library/Application Support/U220Emulator/`.
+- **Manual ZIP** — Extract the archive and copy each complete bundle to the
+  user folder below. In Finder, choose Go → Go to Folder to open a destination.
+
+| Bundle | Installer (all users) | Manual (current user) |
+| --- | --- | --- |
+| U-220 Emulator.app | `/Applications/` | `~/Applications/` |
+| U-220 Emulator.component | `/Library/Audio/Plug-Ins/Components/` | `~/Library/Audio/Plug-Ins/Components/` |
+| U-220 Emulator.vst3 | `/Library/Audio/Plug-Ins/VST3/` | `~/Library/Audio/Plug-Ins/VST3/` |
+
+When switching from manual copies to the installer, move the three user
+bundles to a backup folder outside the scanned locations. Leave ROMs and
+preferences in place. To reinstall the same package, run it again.
+
+All three macOS formats are universal. Each includes native Apple Silicon
+(arm64) and Intel (x86_64) code. Run your DAW normally. The build targets
+macOS 11 or later. Check the requirements of your DAW and drivers as well.
+The local build uses an ad hoc signature. It has no Apple notarization.
+If macOS blocks it, verify the source and build locally. Keep system protections enabled.
+
+## Windows x64 preview
+
+The x64 installer requires Windows 10 build 14393 or later and administrator access. Check your DAW and driver requirements separately. Close your DAW and Standalone before installing. The Windows build passed automated tests. Installation and DAW testing on Windows are pending.
+
+- **Installer** — Run the file ending in `-Setup.exe`. Choose Standalone, VST3 or both. Confirm the VST3 folder your DAW scans. The Start menu group includes **Installation instructions**.
+- **Manual ZIP** — Extract the standalone executable to an application folder. Copy the entire `U-220 Emulator.vst3` folder to `C:\Program Files\Common Files\VST3` or another folder scanned by your host. Rescan plug-ins.
+
+## ROM selection
+
+### Required ROMs
+
+The minimum is **seven files** in one folder. Select one 128 KiB U-220 firmware image and all six 512 KiB wave images. The SN-U110-08 and SN-U110-09 sounds are built into this instrument, so their images are required even when both expansion slots are empty.
+
+- **Firmware** — Keep several supported revisions together if you wish. Config lists verified revisions and prefers the highest available if the previous selection is missing. The main test revision is 1.02.
+- **Folder scan** — Up to 128 `.bin` or `.rom` candidates directly in the selected folder. Unreadable or oversized unrelated candidates can be skipped with a warning.
+- **File recognition** — The names below are examples. Size and SHA-256 identify renamed images. Remove duplicates and files with a required name but incorrect contents. U-110 firmware cannot substitute for U-220 firmware.
 
 ### Firmware — choose one
 
@@ -43,17 +79,29 @@ Compare a local dump with `shasum -a 256 "/path/to/image.bin"`. [Machine-readabl
 
 ## First launch
 
-Choose the folder under Config. Only verified installed revisions appear. If the previous choice is unavailable on folder selection, the highest available revision is preferred. Firmware 1.02 is the main test target. Press Audition and confirm an audible piano on initialized memory.
+1. Open Standalone, choose **Config → ROM folder** and select the folder above.
+2. Wait for **U220 Ready**. Press **Audition**. With initialized memory you should hear **P-01 Acoust Piano**. Other locations can be empty.
+3. If needed, [select an audio device and keyboard](standalone.md). For factory patches, [load your own dump](midi-and-sysex.md) and [save a starting bank](startup-defaults.md).
+4. Reopen the DAW. In Logic choose **MIDI Vintage → U-220 Emulator** under AU Instruments. Choose Stereo for Mix or [multi-output](host-multi-output.md) for Direct 1 and Direct 2.
 
-For factory sounds, set the firmware receive ID to match your own dump. Choose SysEx → Load .syx, leave safe pacing on and wait for completion. Confirm the expected patch, timbres and rhythm setup before saving. [Using defaults](session-persistence.md) · [Troubleshooting](user-guide.md#troubleshooting)
+## Updates and uninstallation
 
-## Preview packages
+Before changing computers or upgrading, [back up your settings and media](startup-defaults.md#backing-up-your-settings).
 
-The 0.0.41 macOS installer was tested locally on Apple Silicon. Quit the standalone app and all DAWs before installing.
+Quit Standalone and all DAWs. Back up projects and banks before changing installations. Keep your ROMs, card images, user defaults and preferences. They are separate from the software.
 
-**Moving from a manual Mac installation** — Check the three user locations above. Move any existing U-220 bundles into a backup folder outside the plug-in folders first. The system-wide installer leaves those copies in place, which can cause a DAW to load an older version. Keep your settings, ROMs and saved states. If you already have a system-wide installation, back it up before upgrading. In-place upgrades still need testing.
+### Update
 
-- **macOS universal** — Customize selects the application in `/Applications`, AU in `/Library/Audio/Plug-Ins/Components` and VST3 in `/Library/Audio/Plug-Ins/VST3`. Documentation goes in `/Library/Application Support/U220Emulator`. For manual ZIPs use the user locations above instead. To uninstall remove the selected U-220 bundles and documentation.
-- **Windows x64 (planned, unverified)** — Select standalone and/or VST3. The default shared location is `C:\Program Files\Common Files\VST3`. For a manual copy keep the entire `U-220 Emulator.vst3` directory together. Rescan in your DAW. Remove a setup installation using Installed apps, or remove only the manually copied files.
+Use the same installation method and destinations as before. The installer replaces the selected components at those locations. For a manual update, replace each whole bundle or application. If switching methods, move the previous copies outside the folders your host scans. Reopen your DAW and check a copy of a saved project.
 
-Preserve your ROM library, saved sounds and configuration. The preview recipes produce unsigned installers. No public downloads are available yet.
+### Remove on macOS
+
+In Finder, use **Go → Go to Folder** and the [installation table](#install-on-macos) to locate the copies you installed. Move only **U-220 Emulator.app**, **U-220 Emulator.component** and **U-220 Emulator.vst3** to the Trash. Remove the installed documentation folder `/Library/Application Support/U220Emulator/` if you no longer need it.
+
+Keep `~/Library/Application Support/U-220 Emulator/` to retain your ROM folder choice and user defaults. The leading `~` identifies your home folder.
+
+### Remove on Windows
+
+Open **Start → U-220 Emulator → Uninstall U-220 Emulator**. If the shortcut is hidden, open **Settings → Apps**, find **U-220 Emulator** under **Installed apps** or **Apps & features**, and choose **Uninstall**. For manual copies, remove the standalone executable and the complete U-220 VST3 folder from the locations you chose. Leave the shared VST3 folder and other instruments in place.
+
+[User guide](user-guide.md) · [Troubleshooting](troubleshooting.md)

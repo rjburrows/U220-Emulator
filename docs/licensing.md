@@ -1,6 +1,6 @@
 # Copyright and licenses
 
-U-220 Emulator is an independent project from MIDI Vintage. This experimental test build is intended for personal exploration and demonstration. That description places no additional restrictions on rights granted by the software licenses.
+U-220 Emulator is an independent project. This experimental test build is intended for personal exploration and demonstration. That description places no additional restrictions on rights granted by the software licenses.
 
 Roland Corporation and the respective rights holders retain rights in the original instrument, firmware, PCM recordings, card libraries, factory sound data, branding and documentation. Roland, U-220, U-110, SN-U110 and RS-PCM identify the equipment and technology. Roland Corporation has no affiliation with this project and has neither endorsed nor sponsored it.
 

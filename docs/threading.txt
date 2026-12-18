@@ -1,4 +1,4 @@
-U-220 processor ownership and recovery (0.0.41)
+U-220 processor ownership and recovery (0.0.42)
 
 The processor has one emulated board per instance. Verified immutable decoded
 wave data can be shared. The following rules keep the audio callback bounded

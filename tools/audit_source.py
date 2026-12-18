@@ -12,7 +12,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PANEL = "docs/images/u220-panel.png"
 PANEL_HASH = "cd318a9308a1f1b5a1305eef3805ec217628d6216ff836b79f8393f5574df2d2"
-TOP = {".github/workflows/package.yml", "packaging/windows/U220Emulator.iss", "packaging/README.txt",
+TOP = {".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md",
+       ".github/workflows/package.yml", "packaging/windows/U220Emulator.iss", "packaging/README.txt",
        ".clang-format", ".gitattributes", ".gitignore", "CMakeLists.txt", "LICENSE",
        "README.txt", "README.md", "THIRD_PARTY.md", "SECURITY.md", "CONTRIBUTING.md"}
 ALLOWED = {
@@ -33,9 +34,20 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
+REVIEWED_IMAGES = {
+    PANEL: {
+        PANEL_HASH,  # Original blank display in earlier commits.
+        "b3599bc72efce86e5ef74dddb4c04c974672a65c33c31b62dc08171f8de40322",
+    },
+    "docs/images/u220-config.png": {"9d5d90bb62a7d9152ec62123c37fddf4957d1aa5334f288f259d1ad08d13780b"},
+    "docs/images/u220-tools.png": {"84e9f29e5e4844185db2db3439e60c9f6e1ce387d27075d5c281b10fcda91d39"},
+    "docs/images/u220-sysex.png": {"36c34d6f6ca7e8de2d427e16c25d63f48a494113ed2c07e5323ca446d9d9639d"},
+}
+
+
 def inspect(name, data):
-    if name == PANEL:
-        return [] if sha256(data).hexdigest() == PANEL_HASH else ["unreviewed panel"]
+    if name in REVIEWED_IMAGES:
+        return [] if sha256(data).hexdigest() in REVIEWED_IMAGES[name] else ["unreviewed image"]
     p = PurePosixPath(name)
     if name not in TOP and p.suffix not in ALLOWED.get(p.parts[0], set()):
         return ["unexpected source path"]

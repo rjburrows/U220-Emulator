@@ -1,6 +1,6 @@
 # Known limitations
 
-- **Platform.** The macOS build is universal. Installation was confirmed on Apple Silicon. The PKG is unsigned and unnotarized. Native Intel hardware, macOS 11 runtime, Windows and in-place upgrades remain unverified. All formats use the same engine, but host MIDI and bus behavior vary.
+- **Platform.** The macOS build is universal. Installation was confirmed on Apple Silicon. The PKG is unsigned and unnotarized. Windows automated builds passed. Native Intel hardware, macOS 11 runtime, Windows DAW use and in-place upgrades still need validation. All formats use the same engine, but host MIDI and bus behavior vary.
 - **Hardware fidelity.** Firmware execution and automated tests do not establish exact hardware timing, analog output, effects or service-test equivalence. Report patch, routing and effect parameters for sound differences.
 - **Polyphony.** Layered sounds and rhythm share finite voices. Check reservations and rhythm setup before comparing banks. No claim of complete hardware parity is made.
 - **Content.** Blank startup initializes Acoust Piano. The app has no bundled factory bank. Expansion support requires a recognized raw image. The card catalogue is wider than the set tested on physical media.
