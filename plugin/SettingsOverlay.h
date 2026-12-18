@@ -67,29 +67,33 @@ public:
         graphics.drawRoundedRectangle(box.toFloat(), 12, 1);
         graphics.setColour(juce::Colours::whitesmoke);
         graphics.setFont(juce::FontOptions(23.f));
-        graphics.drawText(names[selected], box.getX() + 24, box.getY() + 14, 400, 30,
+        graphics.drawText(names[selected], box.getX() + inset, box.getY() + 14, 400, 30,
                           juce::Justification::centredLeft);
     }
 
     void resized() override {
         const auto box = card();
         for (unsigned i = 0; i < tabs.size(); ++i) {
-            tabs[i].setBounds(box.getX() + 24 + int(i) * 230, box.getY() + 54, 220, 32);
-            pages[i].setBounds(box.getX() + 24, box.getY() + 106, 692, 318);
+            tabs[i].setBounds(box.getX() + inset + int(i) * 230, box.getY() + 54, 220, 32);
+            pages[i].setBounds(box.getX() + inset, box.getY() + 106, i == 0 ? configWidth : pageWidth, 318);
         }
-        message.setBounds(box.getX() + 24, box.getY() + 432, 692, 44);
+        message.setBounds(box.getX() + inset, box.getY() + 432, box.getWidth() - 2 * inset, 44);
         closeButton.setBounds(box.getRight() - 134, box.getBottom() - 40, 110, 28);
     }
 
 private:
-    juce::Rectangle<int> card() const { return {(getWidth() - 740) / 2, (getHeight() - 520) / 2, 740, 520}; }
-
+    static constexpr int inset = 24, pageWidth = 692, configWidth = 1046, cardHeight = 520;
+    juce::Rectangle<int> card() const {
+        const int width = (selected == 0 ? configWidth : pageWidth) + 2 * inset;
+        return {(getWidth() - width) / 2, (getHeight() - cardHeight) / 2, width, cardHeight};
+    }
     void select(unsigned index) {
         selected = std::min(index, 2u);
         for (unsigned i = 0; i < tabs.size(); ++i) {
             pages[i].setVisible(i == selected);
             tabs[i].setToggleState(i == selected, juce::dontSendNotification);
         }
+        resized();
         repaint();
     }
 

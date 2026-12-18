@@ -28,9 +28,13 @@ Start with **Audition**. If it plays, the emulator can produce sound. Check your
 
 ![Tools showing engine and transfer diagnostics](images/u220-tools.png)
 
+This example shows a development build. Use the build number from your own Tools screen when reporting a problem.
+
 For transport dropouts, try a larger buffer, then compare a single instance with the full project. See [latency and dropouts](standalone.md#latency-and-dropouts).
 
 ## Reporting a problem
+
+Open **Tools** and check **Build**. It identifies the source commit for Git builds. A source archive without Git metadata displays **unversioned**. The host name is detected automatically and may be unknown in a remote plug-in host. The maximum block size is the value supplied by the host during preparation. Individual audio blocks can be smaller.
 
 Paste the diagnostics into a text editor and **remove names, local paths and private project details** before sharing. Include the version, firmware revision, operating system, processor, host, plug-in format, output layout, sample rate, buffer size and steps that reproduce the problem. Mention the LCD message and whether reopening the editor helped.
 

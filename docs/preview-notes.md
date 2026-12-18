@@ -4,15 +4,17 @@
 
 ## What changed
 
+The revised candidate groups Config into ROM and power controls, two PCM slots and startup defaults. Tools shows the build revision, host, format, operating system, architecture, sample rate and maximum audio block size. Include the build revision when comparing installations.
+
 Version 0.0.42 adds illustrated guides for setup, MIDI, audio routing and recovery. Open Documentation/Guides.md in the distribution. The instrument retains the engine from the final 0.0.41 build, which improves audio handover when a host resumes processing, shares decoded PCM card data and reports missing cards and ROM folder problems more clearly. Performance varies with workload. See [timing results](timing-041.txt).
 
 ## Platforms and testing
 
-The results below cover the preceding 0.0.41 build. Repeat installation and host checks with the new candidate.
+The first 0.0.42 [installer run](https://github.com/rjburrows/U220-Emulator/actions/runs/50305872126) passed both platform jobs and combined checksum verification. It predates the revised Config and Tools screens. Repeat installation and host checks with the new candidate.
 
 | Platform | Formats | Validation |
 |---|---|---|
-| macOS 11 or later, Apple Silicon | Standalone, AU, VST3 | Universal build and Apple Silicon installation checked. The minimum OS remains untested. |
+| macOS 11 or later, Apple Silicon | Standalone, AU, VST3 | Universal build passed. Installation checked on Apple Silicon with 0.0.41. The minimum OS remains untested. |
 | macOS, Intel | Standalone, AU, VST3 | Native Intel execution remains untested. |
 | Windows x64 | Standalone, VST3 | Automated tests and packaging passed. Clean installation and DAW checks remain open. |
 

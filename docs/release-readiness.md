@@ -4,6 +4,10 @@
 
 The 0.0.42 candidate includes updated documentation and packaging checks. Verify fresh installers, upgrades from 0.0.41 and DAW recall before publication.
 
+## First 0.0.42 installer run
+
+[Run 50305872126](https://github.com/rjburrows/U220-Emulator/actions/runs/50305872126) at `a968736` passed the macOS and Windows jobs and collected both platforms. For the revised candidate, compare the **Tools** build revision with the start of the source commit in `Build-info.json`. Check both Config layouts (Standalone launch policy and plug-in host recall), and verify the Windows checksum file on macOS.
+
 ## Previous build evidence
 
 The [installer run](https://github.com/rjburrows/U220-Emulator/actions/runs/50096081195) built commit `a5e6fc7`. The macOS and Windows jobs and combined checksum check passed. Independent checks matched the archive digest, both installers, both manual ZIPs and the two source snapshots. The Mac package check covered 93 files, four components and three universal signatures. The Windows ZIP check covered 83 files. The installed Mac build record matched the commit.

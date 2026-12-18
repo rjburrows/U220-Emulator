@@ -35,6 +35,8 @@ void Processor::prepareToPlay(double rate, int maximumBlockSize) {
         idleThresholdMs.store(std::max<std::int64_t>(250, duration));
         lastHostBlock.store(clockMs());
     }
+    diagnosticRateHz.store(supported ? juce::roundToInt(rate) : 0);
+    diagnosticBlockSize.store(std::max(0, maximumBlockSize));
     hostRateSupported.store(supported);
     idleWake.notify();
 }

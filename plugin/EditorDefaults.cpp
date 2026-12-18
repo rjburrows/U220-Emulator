@@ -3,12 +3,12 @@
 void EditorSettings::bindDefaults() {
     auto& config = page(0);
     heading(defaultHeading, "Startup default");
-    place(config, defaultHeading, nullptr, {358, 117, 334, 20});
-    place(config, startupMode, "default.mode", {358, 143, 334, 30});
-    place(config, defaultSummary, "default.summary", {358, 180, 334, 43});
-    place(config, saveDefault, "default.save", {358, 230, 334, 32});
-    place(config, restoreDefault, "default.restore", {358, 272, 185, 32});
-    place(config, clearDefault, "default.clear", {551, 272, 141, 32});
+    place(config, defaultHeading, nullptr, {712, 0, 334, 20});
+    place(config, startupMode, "default.mode", {712, 26, 334, 30});
+    place(config, defaultSummary, "default.summary", {712, 68, 334, 43});
+    place(config, saveDefault, "default.save", {712, 122, 334, 32});
+    place(config, restoreDefault, "default.restore", {712, 166, 185, 32});
+    place(config, clearDefault, "default.clear", {905, 166, 141, 32});
     startupMode.addItem("Initialised Memory (Acoust Piano)", 1);
     startupMode.addItem("User Default State", 2);
     startupMode.setTooltip(
@@ -24,7 +24,7 @@ void EditorSettings::bindDefaults() {
     restoreDefault.onClick = [this] { defaultAction(Action::restore); };
     clearDefault.onClick = [this] { defaultAction(Action::clear); };
     if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone) {
-        place(config, standaloneMode, "default.standalone", {0, 285, 338, 30});
+        place(config, standaloneMode, "default.standalone", {712, 234, 334, 30});
         standaloneMode.addItem("On launch: Resume previous session", 1);
         standaloneMode.addItem("On launch: Use startup default", 2);
         standaloneMode.onChange = [this] {

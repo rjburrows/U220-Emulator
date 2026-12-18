@@ -9,6 +9,13 @@ juce_add_plugin(U220Emulator COMPANY_NAME "MIDI Vintage"
  IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE
  COPY_PLUGIN_AFTER_BUILD FALSE FORMATS ${formats})
 include(../cmake/StandaloneStateFile.cmake)
+add_custom_target(u220_build_revision
+    COMMAND "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}"
+        "-DHEADER=${CMAKE_CURRENT_BINARY_DIR}/BuildRevision.h"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/BuildRevision.cmake"
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/BuildRevision.h" VERBATIM)
+add_dependencies(U220Emulator u220_build_revision)
+set_property(SOURCE EditorSettings.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
 target_sources(U220Emulator PRIVATE
     Processor.cpp ProcessorIdle.cpp ProcessorDefaults.cpp ProcessorAudio.cpp ProcessorFirmware.cpp ProcessorState.cpp
     FrontPanelEditor.cpp EditorSettings.cpp EditorDefaults.cpp

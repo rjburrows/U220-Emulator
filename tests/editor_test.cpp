@@ -39,6 +39,8 @@ void checkSettings(juce::AudioProcessor& processor) {
  check(!editor->findChildWithID("panel.card.3") && !config->findChildWithID("config.card.3"),
        "U-220 exposes exactly two slots");
  auto* firmware = dynamic_cast<juce::ComboBox*>(config->findChildWithID("rom.firmware"));
+ check(config->getWidth()==1046 && config->findChildWithID("default.mode")->getX()==712 &&
+       config->findChildWithID("config.card.1")->getX()==358, "Config uses three aligned columns");
  check(firmware && firmware->getNumItems()==0 && !firmware->isEnabled(), "no firmware choices before selecting a folder");
  auto* zoom = dynamic_cast<juce::ComboBox*>(config->findChildWithID("view.zoom"));
  check(zoom && zoom->getNumItems()==8, "Config exposes all zoom presets");
@@ -47,7 +49,7 @@ void checkSettings(juce::AudioProcessor& processor) {
  zoom->setSelectedId(100, juce::sendNotificationSync);
 
  button(*overlay, "settings.tab.sysex")->onClick();
- check(sysex->isVisible() && !config->isVisible(), "SysEx tab switches within the overlay");
+ check(sysex->isVisible() && sysex->getWidth()==692 && !config->isVisible(), "SysEx tab switches within the overlay");
  for (auto id : {"sysex.input","sysex.output","sysex.safePacing","sysex.resetInput","sysex.refresh",
                  "sysex.loadFile","sysex.saveCapture","sysex.clearCapture","sysex.status"})
   check(sysex->findChildWithID(id), id);
@@ -62,6 +64,9 @@ void checkSettings(juce::AudioProcessor& processor) {
  check(tools->isVisible() && !sysex->isVisible(), "Tools header opens diagnostics directly");
  const auto* diagnostics = dynamic_cast<juce::Label*>(tools->findChildWithID("tools.diagnostics"));
  check(diagnostics && diagnostics->getText().contains("Direct 1 disabled, Direct 2 disabled") &&
+       diagnostics->getText().contains(" | Build ") &&
+       diagnostics->getText().contains("Host: ") &&
+       diagnostics->getText().contains("Sample rate: 48000 Hz | Maximum block: 256 samples") &&
        diagnostics->getText().contains("Audio fault: No") &&
        diagnostics->getText().contains("SysEx packets received (host, direct and file): 0") &&
        diagnostics->getText().contains("Submitted to firmware: 0 | Sent to MIDI Out: 0") &&
@@ -111,7 +116,7 @@ void checkFirmwareFiltering(const char* romDirectory) {
   }
  };
  openAndScan();
- check(firmware->getNumItems()==1 && firmware->getItemText(0)=="Firmware 1.00",
+ check(firmware->getNumItems()==1 && firmware->getItemText(0)=="1.00" && firmware->isVisible(),
        "sole installed revision is listed even under a different filename");
  check(firmware->getSelectedId()==0,"saved missing revision does not silently switch firmware");
  close->onClick();
@@ -119,7 +124,7 @@ void checkFirmwareFiltering(const char* romDirectory) {
  const auto currentName=juce::String(u220::firmwareCatalog()[2].filename);
  copy(2,currentName);
  openAndScan();
- check(firmware->getNumItems()==2 && firmware->getItemId(0)==1 && firmware->getSelectedId()==3,
+ check(firmware->isVisible() && firmware->getNumItems()==2 && firmware->getItemId(0)==1 && firmware->getSelectedId()==3,
        "reopening Config shows both installed revisions and keeps the configured revision");
  for(const auto& spec:u220::catalog()) {
   if(spec.size!=0x80000) continue;
@@ -183,8 +188,13 @@ void checkFirmwareFiltering(const char* romDirectory) {
  check(restoredSource.revision == 0, "restore the fixture before removing its firmware");
  close->onClick();
 
- check(fixture.directory.getChildFile("renamed.ROM").deleteFile() &&
-       fixture.directory.getChildFile(currentName).deleteFile(),"remove valid firmware from the fixture");
+ check(fixture.directory.getChildFile(currentName).deleteFile(),"leave just the active firmware");
+ openAndScan();
+ auto* label=dynamic_cast<juce::Label*>(firmware->getParentComponent()->findChildWithID("rom.firmwareLabel"));
+ check(label && label->isVisible() && label->getText()=="Firmware 1.00" && !firmware->isVisible(),
+       "one matching firmware is a label without a redundant selector");
+ close->onClick();
+ check(fixture.directory.getChildFile("renamed.ROM").deleteFile(),"remove the last firmware");
  openAndScan();
  check(firmware->getNumItems()==0 && !firmware->isEnabled(),"no choices when no supported firmware remains");
  auto* page=overlay->findChildWithID("settings.page.0");

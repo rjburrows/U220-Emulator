@@ -1,8 +1,12 @@
 # Startup default
 
+Config groups ROMs, power and zoom on the left, the two PCM slots in the middle and startup defaults on the right. The **On launch** menu appears only in Standalone. AU and VST3 use the host’s saved state when reopening a project.
+
+![Config showing ROM selection, card slots and startup default](images/u220-config.png)
+
 ## Set up a starting bank
 
-1. Select the firmware in **Config**. Wait for **U220 Ready**.
+1. Check the firmware version in **Config**. If several revisions are available, choose one from the list. Wait for **U220 Ready**.
 2. [Load your bank](midi-and-sysex.md) and let the transfer finish. Play the parts and check the rhythm setup, voice reserves and any required cards.
 3. Write the timbres and patch you want to keep. Select your starting patch and volume.
 4. Choose **Config → Save Current State as Default**. Confirm any replacement. Try a fresh instance with the same firmware and look for **Loaded User Default**.
@@ -30,8 +34,6 @@ Back up existing defaults before upgrading. This revision reads earlier 0.0.41 d
 - Windows — `%APPDATA%\Application Support\U-220 Emulator`
 
 Quit the app and host before copying the settings folder, including **Defaults**. These paths hold the ROM preference and user defaults. Use **Options → Save current state** for a portable copy of your Standalone session. Separately back up projects, [Standalone state files](standalone.md#save-a-session-or-bank), ROMs and card images. To migrate, keep a copy of the destination settings, restore the defaults for the same firmware, then select the ROM folder on the new machine. Reinsert missing card images in their original slots and check a copy of the project before saving.
-
-![Config showing ROM selection, card slots and startup default](images/u220-config.png)
 
 ## Recovery and shared defaults
 

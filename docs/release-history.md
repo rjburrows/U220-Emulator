@@ -2,6 +2,7 @@
 
 ## 0.0.42 experimental release candidate
 
+- Updated Config to the three-column layout. Tools includes build, host and audio configuration details. Windows checksum files now use LF endings for cross-platform verification.
 - Added illustrated setup, routing, SysEx, startup and troubleshooting guides. Both installers include an offline guide index.
 - Added issue templates, reporting guidance and checks for packaged links and approved screenshots.
 - Preserved the instrument engine, plug-in identifiers and saved-state format from the final 0.0.41 build.

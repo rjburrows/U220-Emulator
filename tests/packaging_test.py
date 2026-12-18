@@ -75,6 +75,13 @@ class Packaging(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
             pkg.verify_juce_archive(archive, tree, baseline)
 
+    def test_portable_checksum_manifest(self):
+        manifest = self.root / "SHA256SUMS.txt"
+        pkg.checksums(self.root, [self.vst, self.exe], manifest)
+        expected = "".join(f"{pkg.digest(p)}  {p.relative_to(self.root).as_posix()}\n"
+                           for p in [self.exe, self.vst])
+        self.assertEqual(manifest.read_bytes(), expected.encode("utf-8"))
+
     def test_packaged_document_links(self):
         self.stage.mkdir()
         pkg.documentation(self.stage, {})

@@ -52,7 +52,7 @@ The x64 installer requires Windows 10 build 14393 or later and administrator acc
 
 The minimum is **seven files** in one folder. Select one 128 KiB U-220 firmware image and all six 512 KiB wave images. The SN-U110-08 and SN-U110-09 sounds are built into this instrument, so their images are required even when both expansion slots are empty.
 
-- **Firmware** — Keep several supported revisions together if you wish. Config lists verified revisions and prefers the highest available if the previous selection is missing. The main test revision is 1.02.
+- **Firmware** — Keep several supported revisions together if you wish. Config shows a label for a single matching revision and a selector for multiple versions. When choosing a new folder, the highest available revision is preferred if the previous selection is missing. The main test revision is 1.02.
 - **Folder scan** — Up to 128 `.bin` or `.rom` candidates directly in the selected folder. Unreadable or oversized unrelated candidates can be skipped with a warning.
 - **File recognition** — The names below are examples. Size and SHA-256 identify renamed images. Remove duplicates and files with a required name but incorrect contents. U-110 firmware cannot substitute for U-220 firmware.
 

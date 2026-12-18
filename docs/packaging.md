@@ -31,6 +31,8 @@ Distribute one universal build per format. Use both native architectures in the 
 
 ## Manual release workflow
 
+The [first 0.0.42 run](https://github.com/rjburrows/U220-Emulator/actions/runs/50305872126) passed both packaging jobs and the combined artifact check. New manifests use UTF-8 and LF on both platforms. Run `shasum -a 256 -c <manifest>` from the extracted downloads directory, substituting the actual manifest name.
+
 The local workflow in `.github/workflows/package.yml` uses manual dispatch only. It has read-only repository permissions. The two jobs build macOS universal and Windows x64 with JUCE 8.0.15 pinned by commit. The collector verifies the four downloads against two SHA-256 manifests. Platform artifacts expire after seven days and the combined `U220Emulator-installers` artifact after fourteen days. There is no release upload or automatic publication.
 
 From a clean full clone run `python3 -B tools/package_release.py --build "$B"` to stage and inspect a temporary payload. This dry run verifies the current source archive and existing binaries separately. It does not prove an existing build was compiled from HEAD. For distribution use a fresh build of that commit with a clean pinned JUCE Git checkout. The explicit `--installers` flag enables installer and manual ZIP creation under a new `packages` directory inside the build tree. Use Inno Setup 6.3 or later on Windows with ISCC.exe on PATH. Configure Visual Studio 2022 x64 with `U220_STATIC_MSVC_RUNTIME=ON`.

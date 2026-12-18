@@ -12,6 +12,8 @@ public:
     explicit Processor(juce::File romDefaults = {}, std::shared_ptr<MidiTransferBackend> backend = {});
     const juce::String getName() const override { return "U-220 Emulator"; }
     ~Processor() override;
+    // Published only during preparation. The editor never takes the firmware lock.
+    std::atomic<int> diagnosticRateHz{0}, diagnosticBlockSize{0};
     void prepareToPlay(double rate, int maximumBlockSize) override;
     void enableIdleService();
     void requestAudition() noexcept {

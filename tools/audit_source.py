@@ -39,8 +39,14 @@ REVIEWED_IMAGES = {
         PANEL_HASH,  # Original blank display in earlier commits.
         "b3599bc72efce86e5ef74dddb4c04c974672a65c33c31b62dc08171f8de40322",
     },
-    "docs/images/u220-config.png": {"9d5d90bb62a7d9152ec62123c37fddf4957d1aa5334f288f259d1ad08d13780b"},
-    "docs/images/u220-tools.png": {"84e9f29e5e4844185db2db3439e60c9f6e1ce387d27075d5c281b10fcda91d39"},
+    "docs/images/u220-config.png": {
+        "9d5d90bb62a7d9152ec62123c37fddf4957d1aa5334f288f259d1ad08d13780b",
+        "27c4b0baceac2dfe67f85ca500c1f531e1c8d6774814852106d25e198a3c1edd",
+    },
+    "docs/images/u220-tools.png": {
+        "84e9f29e5e4844185db2db3439e60c9f6e1ce387d27075d5c281b10fcda91d39",
+        "869699466e8a484371e4a6a933e762e82a2217769ce21c147bac735ac668d02e",
+    },
     "docs/images/u220-sysex.png": {"36c34d6f6ca7e8de2d427e16c25d63f48a494113ed2c07e5323ca446d9d9639d"},
 }
 

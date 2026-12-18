@@ -212,8 +212,10 @@ def documentation(stage, report):
 
 
 def checksums(root, paths, target):
-    target.write_text("".join(f"{digest(p)}  {p.relative_to(root).as_posix()}\n"
-                              for p in sorted(paths) if p.is_file()), encoding="utf-8")
+    # Preserve LF on Windows so Unix checksum readers see the exact filenames.
+    manifest = "".join(f"{digest(p)}  {p.relative_to(root).as_posix()}\n"
+                       for p in sorted(paths) if p.is_file())
+    target.write_bytes(manifest.encode("utf-8"))
 
 
 def verify_juce_archive(archive, tree, baseline):

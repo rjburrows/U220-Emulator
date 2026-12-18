@@ -215,6 +215,22 @@ void testUserDefaults(const char* folder) {
                 config->findChildWithID("default.restore") && config->findChildWithID("default.mode") &&
                 (bool(config->findChildWithID("default.standalone")) == (host == Host::wrapperType_Standalone)),
             "Config controls follow wrapper");
+        auto* selector = dynamic_cast<juce::ComboBox*>(config->findChildWithID("rom.firmware"));
+        auto* label = dynamic_cast<juce::Label*>(config->findChildWithID("rom.firmwareLabel"));
+        require(selector && label, "Config has firmware controls");
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (!selector->getNumItems() && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            juce::Timer::callPendingTimersSynchronously();
+        }
+        require(selector->getSelectedId() == 3 && (selector->getNumItems() == 1
+                    ? !selector->isVisible() && label->getText() == "Firmware 1.02"
+                    : selector->isVisible() && label->getText() == "Firmware"),
+                "Config labels one installed revision and offers a selector for multiple revisions");
+        if (auto* launch = config->findChildWithID("default.standalone"))
+            require(launch->getX() == config->findChildWithID("default.mode")->getX() &&
+                    launch->getY() > config->findChildWithID("default.restore")->getBottom(),
+                    "Standalone launch policy sits below the default actions");
         p->editorBeingDeleted(editor.get());
         editor.reset();
         p->setStateInformation(project.getData(), int(project.getSize()));

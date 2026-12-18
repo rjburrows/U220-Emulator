@@ -45,7 +45,7 @@ private:
     std::function<void()> onZoom, onRefresh;
     std::unique_ptr<juce::FileChooser> chooser;
     bool choosing = false;
-    juce::Label romHeading, powerHeading, portHeading, toolsHeading, paths, powerHelp, sysexHelp, portStatus,
+    juce::Label firmwareLabel, romHeading, powerHeading, portHeading, toolsHeading, paths, powerHelp, sysexHelp, portStatus,
         diagnostics, zoomLabel;
     juce::TextButton chooseFolder{"ROM folder..."}, cold{"Cold boot"}, warm{"Warm boot"};
     juce::TextButton refresh{"Refresh ports"}, resetInput{"Reset input"}, copyDiagnostics{"Copy diagnostics"};
@@ -55,7 +55,7 @@ private:
     juce::Array<juce::MidiDeviceInfo> inputs, outputs;
     struct Diagnostics {
         bool loaded, fault, direct1, direct2;
-        int firmware;
+        int firmware, rateHz, blockSize;
         unsigned recoveries;
         std::uint64_t received, submitted, sent, filePackets;
         std::size_t captureBytes;

@@ -1,5 +1,6 @@
 #include "EditorSettings.h"
 #include "catalog.h"
+#include "BuildRevision.h"
 #include <algorithm>
 
 void EditorSettings::place(juce::Component& page, juce::Component& item, const char* id, juce::Rectangle<int> bounds) {
@@ -140,6 +141,7 @@ void EditorSettings::updateCardNotice() {
 
 void EditorSettings::bindConfig() {
     auto& configPage = page(0);
+    for (auto* label : {&defaultSummary, &paths, &powerHelp}) label->setMinimumHorizontalScale(1.f);
     heading(romHeading, "ROM locations");
     heading(powerHeading, "Power");
     heading(zoomLabel, "Zoom");
@@ -153,14 +155,16 @@ void EditorSettings::bindConfig() {
     }
     place(configPage, romHeading, nullptr, {0, 0, 338, 20});
     place(configPage, chooseFolder, "rom.choose", {0, 26, 338, 32});
-    place(configPage, paths, "rom.active", {0, 65, 338, 42});
-    place(configPage, firmware, "rom.firmware", {0, 110, 338, 32});
-    place(configPage, powerHeading, nullptr, {0, 149, 338, 20});
-    place(configPage, cold, "power.cold", {0, 173, 161, 30});
-    place(configPage, warm, "power.warm", {177, 173, 161, 30});
-    place(configPage, powerHelp, nullptr, {0, 207, 338, 38});
-    place(configPage, zoomLabel, nullptr, {0, 246, 64, 30});
-    place(configPage, zoom, "view.zoom", {72, 246, 266, 30});
+    place(configPage, paths, "rom.active", {0, 70, 338, 30});
+    heading(firmwareLabel, "Firmware");
+    place(configPage, firmwareLabel, "rom.firmwareLabel", {0, 104, 112, 32});
+    place(configPage, firmware, "rom.firmware", {124, 104, 170, 32});
+    place(configPage, powerHeading, nullptr, {0, 150, 338, 20});
+    place(configPage, cold, "power.cold", {0, 178, 161, 32});
+    place(configPage, warm, "power.warm", {177, 178, 161, 32});
+    place(configPage, powerHelp, nullptr, {0, 226, 338, 42});
+    place(configPage, zoomLabel, nullptr, {0, 278, 64, 32});
+    place(configPage, zoom, "view.zoom", {72, 278, 170, 32});
     bindDefaults();
     firmware.setTooltip("Load an available firmware revision from this folder.");
     firmware.onChange = [this] {
@@ -180,7 +184,7 @@ void EditorSettings::bindConfig() {
         processor.warmBoot();
         onRefresh();
     };
-    powerHelp.setText("Cold boot initialises blank memory.\nWarm boot retains your sounds.",
+    powerHelp.setText("Cold boot initializes blank memory. Warm boot retains your sounds and temporary edits.",
                       juce::dontSendNotification);
     for (int percent = 75; percent <= 250; percent += 25)
         zoom.addItem(juce::String(percent) + "%", percent);
@@ -252,8 +256,8 @@ void EditorSettings::bindTools() {
     auto& toolsPage = page(2);
     heading(toolsHeading, "Diagnostics");
     place(toolsPage, toolsHeading, nullptr, {0, 0, 692, 20});
-    place(toolsPage, diagnostics, "tools.diagnostics", {0, 30, 692, 190});
-    place(toolsPage, copyDiagnostics, "tools.copyDiagnostics", {0, 238, 210, 32});
+    place(toolsPage, diagnostics, "tools.diagnostics", {0, 26, 692, 242});
+    place(toolsPage, copyDiagnostics, "tools.copyDiagnostics", {0, 282, 210, 32});
     copyDiagnostics.onClick = [this] {
         updateDiagnostics(processor.session.loaded, processor.session.fault);
         SoundSource source;
@@ -283,7 +287,9 @@ void EditorSettings::updateConfig(bool busy) {
     const auto [folder, revision] = processor.configuredRoms();
     if (folder != scannedRomFolder) refreshFirmware(folder);
     applyFirmwareScan(revision);
-    auto text = romPathStatus(folder, hasMemory ? &source : nullptr);
+    const bool mismatch = hasMemory && (source.revision != revision ||
+        juce::String::fromUTF8(source.directory.data()) != folder);
+    auto text = romPathStatus(folder, mismatch ? &source : nullptr);
     if (firmwareScanError.isNotEmpty()) text += "\nROM scan: " + firmwareScanError;
     if (paths.getText() != text) {
         paths.setText(text, juce::dontSendNotification);
@@ -352,6 +358,8 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
                             processor.getBus(false, 1)->isEnabled(),
                             processor.getBus(false, 2)->isEnabled(),
                             hasMemory ? int(source.revision) : -1,
+                            processor.diagnosticRateHz.load(),
+                            processor.diagnosticBlockSize.load(),
                             processor.midiRecoveries.load(std::memory_order_relaxed),
                             ports.received,
                             ports.submitted,
@@ -375,14 +383,30 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
                       "\nTry Config > Warm boot. If repeated, report the firmware and PC.";
     }
     if (state.defaultError.isNotEmpty()) faultDetail += "\nStartup default: " + state.defaultError;
+    static const auto os = juce::SystemStats::getOperatingSystemName();
+    static const juce::String host = juce::PluginHostType().getHostDescription();
+    const auto wrapper = processor.wrapperType;
+    const auto hostName = wrapper == juce::AudioProcessor::wrapperType_Standalone
+        ? juce::String("Standalone")
+        : host + " / " + juce::AudioProcessor::getWrapperTypeDescription(wrapper);
+   #if JUCE_ARM
+    constexpr auto architecture = "arm64";
+   #else
+    constexpr auto architecture = "x86_64";
+   #endif
+    const auto rate = state.rateHz > 0 ? juce::String(state.rateHz) + " Hz" : juce::String("unavailable");
+    const auto block = state.blockSize > 0 ? juce::String(state.blockSize) + " samples" : juce::String("unknown");
     diagnostics.setText(
-        "U-220 Emulator " JucePlugin_VersionString "\nNative U-220 firmware | " +
+        "U-220 Emulator " JucePlugin_VersionString " | Build " U220_BUILD_REVISION "\nHost: " +
+            hostName + " | " + os + " (" + architecture + ")" +
+            "\nSample rate: " + rate + " | Maximum block: " + block +
+            "\nU-220 firmware | " +
             juce::String(state.loaded ? "ROMs loaded" : "ROMs not loaded") +
             (state.firmware >= 0 ? " | " + juce::String(u220::firmwareVersion(state.firmware))
                                  : juce::String{}) +
             "\nAudio fault: " + (state.fault ? "Yes" : "No") +
             " | MIDI overload recoveries: " + juce::String(state.recoveries) + faultDetail +
-            "\nOutput: Mix + optional Direct 1 and Direct 2 stereo pairs" + "\nHost buses: Direct 1 " +
+            "\nHost buses: Mix enabled, Direct 1 " +
             (state.direct1 ? "enabled" : "disabled") + ", Direct 2 " +
             (state.direct2 ? "enabled" : "disabled") +
             "\nDisabled Direct pairs fold into Mix. Enable them in your host for separate audio." +
@@ -479,6 +503,8 @@ void EditorSettings::chooseSysexFile(bool exportFile, bool allowIncomplete) {
 void EditorSettings::refreshFirmware(const juce::String& folder, bool selectFolder) {
     scannedRomFolder = folder;
     firmwareScanError.clear();
+    firmwareLabel.setText("Firmware", juce::dontSendNotification);
+    firmware.setVisible(true);
     firmware.clear(juce::dontSendNotification);
     firmware.setEnabled(false);
     firmware.setTextWhenNothingSelected(folder.isEmpty() ? "Choose a ROM folder" : "Scanning firmware...");
@@ -507,10 +533,16 @@ void EditorSettings::applyFirmwareScan(unsigned preferred) {
                                                                     : "ROM scan failed");
     for (unsigned rev = 0; rev < matches.size(); ++rev)
         if (matches[rev])
-            firmware.addItem("Firmware " + juce::String(u220::firmwareVersion(rev)), int(rev) + 1);
+            firmware.addItem(juce::String(u220::firmwareVersion(rev)), int(rev) + 1);
     if (firmware.getNumItems() > 0) firmware.setTextWhenNothingSelected("Select firmware");
     if (preferred < matches.size() && matches[preferred])
         firmware.setSelectedId(int(preferred) + 1, juce::dontSendNotification);
+
+    // Keep the selector available for recovery when the saved revision is missing.
+    if (firmware.getNumItems() == 1 && firmware.getSelectedId() != 0) {
+        firmwareLabel.setText("Firmware " + firmware.getItemText(0), juce::dontSendNotification);
+        firmware.setVisible(false);
+    }
 }
 
 void EditorSettings::choose() {
