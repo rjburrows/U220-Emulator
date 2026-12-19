@@ -27,6 +27,7 @@ def require(condition, reason):
 
 def inventory(bundle, kind):
     expected = {"Contents/" + path for path in ("PkgInfo", "Info.plist", EXE)}
+    expected.add("Contents/Resources/AppIcon.icns")
     if kind in RESOURCES:
         expected.add("Contents/" + RESOURCES[kind])
     allowed = expected | {"Contents/_CodeSignature/CodeResources"}

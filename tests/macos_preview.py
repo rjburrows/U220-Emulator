@@ -18,7 +18,11 @@ class PreviewChecks(unittest.TestCase):
             (contents / "MacOS").mkdir(parents=True)
             for name in ("Info.plist", "PkgInfo", preview.EXE):
                 (contents / name).touch()
-            self.assertEqual(len(preview.inventory(bundle, "AU")), 3)
+            with self.assertRaises(ValueError):
+                preview.inventory(bundle, "AU")
+            (contents / "Resources").mkdir()
+            (contents / "Resources/AppIcon.icns").touch()
+            self.assertEqual(len(preview.inventory(bundle, "AU")), 4)
             with self.assertRaises(ValueError):
                 preview.inventory(bundle, "VST3")
             extra = contents / "extra.dat"
