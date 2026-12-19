@@ -3,11 +3,18 @@ if(APPLE)
  list(APPEND formats AU)
 endif()
 # Keep the existing bundle and plug-in IDs for host recall and macOS preferences.
-juce_add_plugin(U220Emulator COMPANY_NAME "MIDI Vintage"
+juce_add_plugin(U220Emulator
+  ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/AppIcon.png"
+  COMPANY_NAME "MIDI Vintage"
  BUNDLE_ID "org.rolandmidi.u220emulator" PLUGIN_MANUFACTURER_CODE Rmid
  PLUGIN_CODE Utwo PRODUCT_NAME "U-220 Emulator"
  IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE
  COPY_PLUGIN_AFTER_BUILD FALSE FORMATS ${formats})
+if(APPLE)
+    # Only the app owns its Dock tile. Never set a DAW's application icon.
+    target_sources(U220Emulator_Standalone PRIVATE DockIcon.mm)
+    set_source_files_properties(DockIcon.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+endif()
 include(../cmake/StandaloneStateFile.cmake)
 add_custom_target(u220_build_revision
     COMMAND "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}"

@@ -313,7 +313,7 @@ void checkCardSession(Processor& processor, const char* romFolder) {
        "a superseded request cannot read a later request's failure");
  choose(1, second);
  choose(0, folder.getChildFile("roland_t110_u110_u220_waverom0.bin"));
- check(processor.status().contains("Unrecognized SN-U110 card image") && cards(processor)[0].mounted,
+ check(processor.status().contains("Unrecognized PCM card image") && cards(processor)[0].mounted,
        "illegal replacement keeps the original card");
  juce::MemoryBlock state;
  processor.getStateInformation(state);

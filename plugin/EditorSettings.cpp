@@ -43,6 +43,10 @@ void EditorSettings::bindLabels() {
 }
 
 juce::String EditorSettings::cardNumber(unsigned number) {
+    if (number == u220::spla01) return "SN-SPLA-01";
+    if (number == 25) return "Musitronics 25";
+    if (number == 30) return "SN-MV30-02";
+    if (number == 31) return "SN-MV30-01";
     return "SN-U110-" + juce::String(number).paddedLeft('0', 2);
 }
 
@@ -368,7 +372,7 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
                             ports.captureBytes,
                             processor.session.faultDetails(),
                             hasMemory ? diagnosticDefault.error : juce::String{},
-                            processor.transferBusy()};
+                            processor.transferBusy(), displayedCardRevision};
     if (lastDiagnostics == state) return;
     lastDiagnostics = state;
 
@@ -396,6 +400,12 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
    #endif
     const auto rate = state.rateHz > 0 ? juce::String(state.rateHz) + " Hz" : juce::String("unavailable");
     const auto block = state.blockSize > 0 ? juce::String(state.blockSize) + " samples" : juce::String("unknown");
+    juce::String cardInfo;
+    for (unsigned i = 0; i < displayedCards.size(); ++i) {
+        const auto& card = displayedCards[i];
+        if (!card.path.empty())
+            cardInfo += "\nSlot " + juce::String(i + 1) + ": " + cardNumber(card.number) + " | " + card.layout();
+    }
     diagnostics.setText(
         "U-220 Emulator " JucePlugin_VersionString " | Build " U220_BUILD_REVISION "\nHost: " +
             hostName + " | " + os + " (" + architecture + ")" +
@@ -416,7 +426,7 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
             (state.transferring ? " (processing)" : "") +
             " | Sent to MIDI Out: " + juce::String(juce::int64(state.sent)) +
             "\nFile packets queued: " + juce::String(juce::int64(state.filePackets)) +
-            "\nFirmware capture: " + juce::String(juce::int64(state.captureBytes)) + " bytes",
+            "\nFirmware capture: " + juce::String(juce::int64(state.captureBytes)) + " bytes" + cardInfo,
         juce::dontSendNotification);
 }
 

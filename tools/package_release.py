@@ -299,7 +299,8 @@ def main():
         if apple:
             mac_installer(stage, installer, version, "universal", "11.0", work, None)
         else:
-            run("ISCC.exe", f"/DPayloadDir={stage}", f"/DReleaseVersion={version}",
+            run("ISCC.exe", f"/DAppIcon={build / 'plugin/U220Emulator_artefacts/JuceLibraryCode/icon.ico'}",
+                f"/DPayloadDir={stage}", f"/DReleaseVersion={version}",
                 f"/DOutputDir={output}", f"/DOutputName={label}-Setup",
                 REPO / "packaging/windows/U220Emulator.iss")
         archive = output / (label + ".zip")

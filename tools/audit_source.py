@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PANEL = "docs/images/u220-panel.png"
 PANEL_HASH = "cd318a9308a1f1b5a1305eef3805ec217628d6216ff836b79f8393f5574df2d2"
 TOP = {".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md",
-       ".github/workflows/package.yml", "packaging/windows/U220Emulator.iss", "packaging/README.txt",
+       ".github/workflows/package.yml", "packaging/windows/U220Emulator.iss", "packaging/README.txt", "plugin/DockIcon.mm",
        ".clang-format", ".gitattributes", ".gitignore", "CMakeLists.txt", "LICENSE",
        "README.txt", "README.md", "THIRD_PARTY.md", "SECURITY.md", "CONTRIBUTING.md"}
 ALLOWED = {
@@ -35,6 +35,7 @@ def git(*args):
 
 
 REVIEWED_IMAGES = {
+    "plugin/AppIcon.png": {"71fe30c52bdaa2a7554f5044282966a9ae5612b371e9edb9e6ee9ddc9101a145"},
     PANEL: {
         PANEL_HASH,  # Original blank display in earlier commits.
         "b3599bc72efce86e5ef74dddb4c04c974672a65c33c31b62dc08171f8de40322",

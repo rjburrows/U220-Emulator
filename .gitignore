@@ -91,3 +91,5 @@ start-with-default
 !docs/images/u220-tools.png
 !docs/images/u220-sysex.png
 *.aupreset
+
+!plugin/AppIcon.png

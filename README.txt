@@ -1,7 +1,7 @@
 U-220 Emulator technical notes
 
 See README.md for the public overview, setup, licensing and acknowledgements.
-Version 0.0.42 is an experimental test build for universal macOS and Windows x64.
+Version 0.0.43 is a local test build.
 U-220 Emulator retains the existing AU and VST3 identifiers for project recall.
 The host supports sample rates from 8 to 192 kHz.
 
@@ -37,7 +37,10 @@ Direct pair folds into Mix. Master trim applies to Mix.
 PCM expansion cards
 
 Click or right-click either front-panel card slot, or open Config > PCM cards. Select
-Insert PCM card and choose a recognized 512 KiB SN-U110 .bin or .rom image.
+Insert PCM card and choose a recognized .bin or .rom image.
+Roland images are 512 KiB. Musitronics Akkordeon uses a 128 KiB dump.
+SN-SPLA-01 and SN-U110-01 share Tone Media 01 and cannot be mounted together.
+Extract ZIP files first. Both card layouts are detected automatically.
 The slot displays its card number, and both menus show the library name.
 Insert into an occupied slot to replace its card. Use Remove PCM card to eject.
 The emulator checks the file contents and rejects duplicate assignments.

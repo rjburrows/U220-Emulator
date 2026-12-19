@@ -2,7 +2,7 @@
 
 ![U-220 Emulator front panel showing P-01 Acoust Piano on MIDI channel 1 and two empty PCM card slots](docs/images/u220-panel.png)
 
-An independent, firmware-driven Roland U-220 emulator. **Version 0.0.42 is an experimental test build.** The original firmware runs the front panel, patch editor and MIDI processing. You can play six melodic parts and a rhythm part, store 64 patches, add chorus and reverb, and use two PCM cards.
+An independent, firmware-driven Roland U-220 emulator. **Version 0.0.43 is a local test build.** The original firmware runs the front panel, patch editor and MIDI processing. You can play six melodic parts and a rhythm part, store 64 patches, add chorus and reverb, and use two PCM cards.
 
 This preview is for personal exploration and demonstration. Roland Corporation has no affiliation with this project and has neither endorsed nor sponsored it. Credit for the original instrument, firmware, sounds, branding and documentation belongs to Roland Corporation and the respective rights holders.
 
@@ -43,7 +43,7 @@ Use **Config → Zoom** to scale the editor from 75% to 250%. See [panel shortcu
 
 - **Patches and parts.** Select patches with **VALUE ▲ / ▼**. The control channel is normally 16. Each part has its own receive channel. [Play multiple parts and rhythm](docs/user-guide.md#six-parts-in-one-daw-instance)
 - **Separate outputs.** Select the multi-output AU or enable the VST3 output buses. Use Mix, Direct 1 and Direct 2 as three stereo pairs. Disabled direct buses fold into Mix. [Output routing](docs/host-multi-output.md)
-- **PCM cards.** Right-click a slot or use **Config → PCM cards**. Choose a medium and tone in **EDIT → Timbre → Tone**. Keep the image files available for project recall. [Card setup](docs/pcm-cards.md)
+- **PCM cards.** Extract ZIPs first. All 19 supported libraries accept standard and reversed-page dumps. Right-click a slot or use **Config → PCM cards**. Choose a medium and tone in **EDIT → Timbre → Tone**. Keep the image files available for project recall. [Card setup](docs/pcm-cards.md)
 - **Startup and recall.** Standalone normally resumes your last session. Choose **On launch: Use startup default** to start with the same bank as new plug-in instances. Each firmware revision has its own default. [Startup guide](docs/startup-defaults.md)
 
 ## Logic Pro and SysEx
@@ -84,3 +84,7 @@ ctest --test-dir build/core --output-on-failure
 This builds the core only. Follow [the full build instructions](docs/testing.md#build-all-three-formats) for the macOS app and plug-ins or [packaging](docs/packaging.md) for release targets. Private integration tests skip without authorized test media.
 
 </details>
+
+### Standalone application icon
+
+The standalone app uses its model-specific front-panel icon in Finder and the macOS Dock, including when minimized. Dock display was verified manually on macOS.

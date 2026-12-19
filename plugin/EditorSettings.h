@@ -62,6 +62,7 @@ private:
         std::optional<u220::EngineFault> faultDetails;
         juce::String defaultError;
         bool transferring;
+        std::uint64_t cardRevision;
         bool operator==(const Diagnostics&) const = default;
     };
 

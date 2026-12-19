@@ -16,7 +16,12 @@ struct PcmCardSlot {
     std::string path, sha256;
     unsigned number = 0;
     bool mounted = false;
-    std::string loadError; // Runtime diagnostics only. Never written to session data.
+    std::string loadError; // Runtime diagnostic only.
+    bool reversedPages = false; // Detected at load time, not serialized.
+    const char* layout() const noexcept {
+        if (!mounted) return path.empty() ? "Empty" : "Unavailable";
+        return reversedPages ? "Raw reversed A8-A15" : "Raw standard";
+    }
 };
 using PcmCardSlots = std::array<PcmCardSlot, pcmCardSlotCount>;
 std::shared_ptr<const u110::Bytes> decodeCard(const std::string&, const u110::Bytes&);
@@ -27,7 +32,7 @@ struct CardAssignment {
     std::array<char, maxCardPathBytes + 1> path{};
     std::array<char, 65> sha256{};
     unsigned number = 0;
-    bool mounted = false;
+    bool mounted = false, reversedPages = false;
 };
 using CardAssignments = std::array<CardAssignment, pcmCardSlotCount>;
 
@@ -38,8 +43,15 @@ struct CardMedia {
     std::uint64_t revision = 0;
 };
 
+// Saved catalogue identity is distinct from firmware Tone Media for SPLA-01.
+inline constexpr unsigned spla01 = 101;
+inline constexpr unsigned toneMedia(unsigned id) { return id == spla01 ? 1 : id; }
+inline bool mediaConflict(const PcmCardSlot& a, const PcmCardSlot& b) {
+    return a.number && b.number && a.number != b.number && toneMedia(a.number) == toneMedia(b.number);
+}
 std::string_view pcmCardLibrary(unsigned number);
 bool validPcmCardPath(const std::string&);
+u110::Bytes readPcmCard(PcmCardSlot&);
 CardImages prepareCards(PcmCardSlots&, CardImages = {}, std::optional<unsigned> changed = {});
 CardAssignments packCards(const PcmCardSlots&) noexcept;
 PcmCardSlots unpackCards(const CardAssignments&);
