@@ -53,10 +53,15 @@ private:
     juce::ComboBox firmware, zoom, input, output;
     juce::ToggleButton safePacing{"Safe incoming SysEx pacing (120 ms)"};
     juce::Array<juce::MidiDeviceInfo> inputs, outputs;
+    // Observe progress only while the SysEx page is open. Never discard a
+    // transfer merely because a DAW or MIDI sender paused.
+    double lastTransferProgress = 0;
+    std::uint64_t lastSubmitted = 0, lastDelivered = 0;
     struct Diagnostics {
         bool loaded, fault, direct1, direct2;
         int firmware, rateHz, blockSize;
-        unsigned recoveries;
+        unsigned recoveries, late, deferred, mirrorLimits;
+        std::int64_t waitUs;
         std::uint64_t received, submitted, sent, filePackets;
         std::size_t captureBytes;
         std::optional<u220::EngineFault> faultDetails;

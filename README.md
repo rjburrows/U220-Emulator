@@ -2,7 +2,7 @@
 
 ![U-220 Emulator front panel showing P-01 Acoust Piano on MIDI channel 1 and two empty PCM card slots](docs/images/u220-panel.png)
 
-An independent, firmware-driven Roland U-220 emulator. **Version 0.0.43 is a local test build.** The original firmware runs the front panel, patch editor and MIDI processing. You can play six melodic parts and a rhythm part, store 64 patches, add chorus and reverb, and use two PCM cards.
+An independent, firmware-driven Roland U-220 emulator. **Version 0.0.44 is an experimental test build.** The original firmware runs the front panel, patch editor and MIDI processing. You can play six melodic parts and a rhythm part, store 64 patches, add chorus and reverb, and use two PCM cards.
 
 This preview is for personal exploration and demonstration. Roland Corporation has no affiliation with this project and has neither endorsed nor sponsored it. Credit for the original instrument, firmware, sounds, branding and documentation belongs to Roland Corporation and the respective rights holders.
 
@@ -18,11 +18,11 @@ This preview is for personal exploration and demonstration. Roland Corporation h
 | Windows x64 | Yes | — | Yes |
 
 
-The universal Mac build includes both architectures. Logic Pro uses the Audio Unit (AU). Both installer builds passed on GitHub Actions. The unsigned macOS installer has been tested on Apple Silicon. Installation on Windows and operation on an Intel Mac still need testing. See [known limitations](docs/known-limitations.md).
+The universal Mac build includes both architectures. Logic Pro uses the Audio Unit (AU). The installers are unsigned. The macOS package is not notarized. Validate your host on a copy of your project before upgrading. See [known limitations](docs/known-limitations.md).
 
 ### Downloads
 
-Open [GitHub Releases](https://github.com/rjburrows/U220-Emulator/releases) and look for **U-220 Emulator 0.0.42** under pre-releases. Expand **Assets**. Choose the universal `.pkg` for macOS or the x64 `-Setup.exe` for Windows. For manual installation, choose the platform ZIP. The automatic source archives contain code only.
+Open [GitHub Releases](https://github.com/rjburrows/U220-Emulator/releases) and look for **U-220 Emulator 0.0.44** under pre-releases. Expand **Assets**. Choose the universal `.pkg` for macOS or the x64 `-Setup.exe` for Windows. For manual installation, choose the platform ZIP. The automatic source archives contain code only.
 
 Check the matching SHA-256 file before installing. Both installers are unsigned and the Mac build is not notarized. Back up projects and saved defaults before updating. [Installation, updates and removal](docs/installation.md) · [Preview notes](docs/preview-notes.md)
 

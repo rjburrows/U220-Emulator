@@ -1,22 +1,23 @@
-# U-220 Emulator 0.0.42
+# U-220 Emulator 0.0.44
 
 **Experimental test build** for personal exploration and demonstration. Back up important banks and test existing projects on copies.
 
 ## What changed
 
-The revised candidate groups Config into ROM and power controls, two PCM slots and startup defaults. Tools shows the build revision, host, format, operating system, architecture, sample rate and maximum audio block size. Include the build revision when comparing installations.
-
-Version 0.0.42 adds illustrated guides for setup, MIDI, audio routing and recovery. Open Documentation/Guides.md in the distribution. The instrument retains the engine from the final 0.0.41 build, which improves audio handover when a host resumes processing, shares decoded PCM card data and reports missing cards and ROM folder problems more clearly. Performance varies with workload. See [timing results](timing-041.txt).
+- Empty sound names and the editing cursor render more clearly. Patch and timbre Write and Exchange confirmations identify the outgoing sound.
+- The macOS standalone uses native window controls. Find **Options** in the macOS menu bar.
+- The firmware worker adjusts its work during long suspensions. Tools reports callback timing and MIDI pressure. The SysEx page warns if a transfer stops progressing.
+- The existing AU and VST3 identifiers and saved-state formats are unchanged.
 
 ## Platforms and testing
 
-The first 0.0.42 [installer run](https://github.com/rjburrows/U220-Emulator/actions/runs/50305872126) passed both platform jobs and combined checksum verification. It predates the revised Config and Tools screens. Repeat installation and host checks with the new candidate.
+Check your specific audio interface, MIDI ports and DAW before relying on this build.
 
 | Platform | Formats | Validation |
 |---|---|---|
-| macOS 11 or later, Apple Silicon | Standalone, AU, VST3 | Universal build passed. Installation checked on Apple Silicon with 0.0.41. The minimum OS remains untested. |
+| macOS 11 or later, Apple Silicon | Standalone, AU, VST3 | Universal binary. The minimum OS remains untested. |
 | macOS, Intel | Standalone, AU, VST3 | Native Intel execution remains untested. |
-| Windows x64 | Standalone, VST3 | Automated tests and packaging passed. Clean installation and DAW checks remain open. |
+| Windows x64 | Standalone, VST3 | Clean installation and DAW checks remain open. |
 
 Both installers are unsigned. The Mac bundles use ad hoc signatures without notarization. See [test scope](release-readiness.md).
 

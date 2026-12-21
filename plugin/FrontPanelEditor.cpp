@@ -258,6 +258,7 @@ public:
             if (lastNotice.isNotEmpty()) {
                 // A transient UI notice never alters the firmware display or registers.
                 frame.lcd.displayKnown = frame.lcd.displayEnabled = frame.lcd.twoLines = true;
+                frame.lcd.cursor = false;
                 frame.lcd.shift = 0;
                 frame.lcd.ddram.fill(' ');
                 frame.lcd.ddramKnown.fill(true);
@@ -389,12 +390,10 @@ private:
         gradient(g, {float(lcdLeft + 10), float(lcdTop + 11), float(lcdWidth - 20), 76},
                  juce::Colour(lcdOn ? 0xffb9cca0 : 0xff586655), juce::Colour(lcdOn ? 0xff879b6c : 0xff526044),
                  2);
+        const auto cursorCell = display.visibleCursorCell();
         const auto heading = display.row(0);
-        const bool playName = (heading.compare(0, 2, "P-") == 0 && heading[4] == ':') ||
-                              (heading.compare(0, 2, "T-") == 0 && heading[5] == ':');
-        auto editName = std::string::npos;
-        if (heading.compare(0, 5, "Edit/") == 0 && heading.find("/Name") != std::string::npos)
-            editName = display.row(1).find("Name=");
+        const auto editName = heading.compare(0, 5, "Edit/") == 0
+                                  ? editNameStart(display.row(1)) : std::string::npos;
 
         // The wider bezel fits all 24 columns at the U-110's character pitch.
         for (int row = 0; row < 2; ++row)
@@ -407,10 +406,12 @@ private:
                 const auto code = display.visibleCell(row, col);
                 // Empty sound names use NUL, also used for the MIDI activity glyph.
                 const bool nameCell = row == 0
-                                          ? playName && col >= 6 && col < 18
-                                          : editName != std::string::npos && std::size_t(col) >= editName + 5;
-                if (code == ' ' || (code == 0 && nameCell)) continue;
+                                          ? playNameCell(heading, row, col)
+                                          : editName != std::string::npos && std::size_t(col) >= editName;
                 g.setColour(juce::Colour(0xff10230b).withAlpha(.9f));
+                if (cursorCell == row * 24 + col)
+                    g.fillRect(x + 1.f, y + 26.f, 11.f, 2.f);
+                if (code == ' ' || (code == 0 && nameCell)) continue;
                 if (code >= 32 && code < 127) {
                     g.setFont(
                         juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 21, juce::Font::plain));
@@ -428,8 +429,14 @@ private:
     }
 
     void updateDisplay() {
+        const auto revision = processor.session.displayRevision();
+        const bool fault = processor.session.fault.load();
+        if (revision == lastDisplayRevision && fault == lastDisplayFault && lastNotice == settings.cardNotice())
+            return;
         PanelDisplay frame;
         if (!processor.session.display(frame)) return;
+        lastDisplayRevision = revision;
+        lastDisplayFault = fault;
         const auto transform = juce::AffineTransform::scale(float(processor.editorZoom) / 100.f);
         if (lastNotice != settings.cardNotice() || !frame.lcd.samePanelContent(lastDisplay.lcd))
             repaint(lcdBounds.toFloat().transformedBy(transform).getSmallestIntegerContainer());
@@ -442,6 +449,8 @@ private:
     juce::Image panelBackground;
     float cachedScale = 0.f;
     PanelDisplay lastDisplay;
+    std::uint64_t lastDisplayRevision = 0;
+    bool lastDisplayFault = false;
     juce::String lastNotice;
 
     static constexpr int settingsHeight = 590;

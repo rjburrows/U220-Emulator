@@ -16,6 +16,8 @@ if(APPLE)
     set_source_files_properties(DockIcon.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 include(../cmake/StandaloneStateFile.cmake)
+include(../cmake/MacStandaloneWindow.cmake)
+use_mac_standalone_window(U220Emulator_Standalone "${standalone_include_dir}")
 add_custom_target(u220_build_revision
     COMMAND "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}"
         "-DHEADER=${CMAKE_CURRENT_BINARY_DIR}/BuildRevision.h"

@@ -4,6 +4,26 @@
 #include <stdexcept>
 #include <vector>
 namespace {
+bool checkClearFlags(bool byte) {
+    Mcs96Cpu cpu;
+    cpu.reset();
+    // SETC, CLR[B] R30, PUSHF. Stale carry sends Write down the error branch.
+    // JNC must skip the sentinel at 2085 and reach PUSHF at 2086.
+    const std::array<std::uint8_t, 8> code{0xf9, std::uint8_t(byte ? 0x11 : 0x01), 0x30,
+                                          0xd3, 0x01, 0xfd, 0xf2, 0xfd};
+    cpu.regFile[0x18] = 0x70;
+    cpu.regFile[0x30] = cpu.regFile[0x31] = 0xff;
+    cpu.busRead8 = [&](std::uint16_t address) { return code.at(address - 0x2080); };
+    cpu.onFetch = [](std::uint16_t pc) {
+        if (pc == 0x2085) throw std::runtime_error("JNC fell through after CLR/CLRB");
+        if (pc == 0x2087) throw 0;
+    };
+    try { cpu.run(1000); } catch (int) {}
+    const auto flags = cpu.regFile[0x6f];
+    return cpu.regFile[0x30] == 0 && cpu.regFile[0x31] == (byte ? 0xff : 0) &&
+           (flags & 0xe8) == 0x80; // Z set, N/V/C clear.
+}
+
 bool checkWordDivision(bool signedDivide, unsigned mode, bool overflow = false) {
     Mcs96Cpu cpu;
     cpu.reset();
@@ -55,6 +75,10 @@ bool checkWordDivision(bool signedDivide, unsigned mode, bool overflow = false) 
 }
 
 int main(){
+ if (!checkClearFlags(true) || !checkClearFlags(false)) {
+  std::cerr << "CLR/CLRB result or flags incorrect\n";
+  return 1;
+ }
  for (unsigned mode = 0; mode < 4; ++mode) {
  if (!checkWordDivision(true, mode) || !checkWordDivision(false, mode) || !checkWordDivision(true, mode, true)) {
   std::cerr << "incorrect word division quotient or remainder\n";

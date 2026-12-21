@@ -65,6 +65,7 @@ public:
     bool render(float*, float*, std::size_t, double, const u220::DirectOutputs&) noexcept;
     void advanceWithoutOutput(std::size_t count, double rate) noexcept;
     bool midi(const std::uint8_t*, std::size_t) noexcept;
+    std::size_t midiInputSpace() const noexcept { return audio ? audio->midiInputSpace() : 0; }
     bool midiInputEmpty() const noexcept;
     std::uint64_t audioGeneration() const noexcept;
     bool takeMidiOut(std::uint8_t&) noexcept;
@@ -80,6 +81,7 @@ public:
     std::string status();
     std::uint64_t statusRevision() const noexcept { return messageRevision.load(std::memory_order_acquire); }
     void reportError(std::string);
+    std::uint64_t displayRevision() const noexcept { return displaySequence.load(std::memory_order_acquire); }
     bool display(PanelDisplay&) const noexcept;
     std::optional<u220::EngineFault> faultDetails() const noexcept;
     std::uint64_t lastCompletedRestore() const noexcept { return completedRestore.load(); }
@@ -115,7 +117,8 @@ private:
     std::uint64_t cardRequestId = 0;
     CardResult latestCardResult{CardOutcome::cancelled, {}};
     u220::PcmCardSlots cardSlots;
-    std::uint64_t cardRevision = 0, activeGeneration = 0;
+    std::atomic<std::uint64_t> cardRevision{0};
+    std::uint64_t activeGeneration = 0;
     struct CardUpdate {
         std::uint64_t generation;
         std::unique_ptr<u220::CardMedia> media;
@@ -136,7 +139,8 @@ private:
     // Audio publishes snapshots. Host and editor readers copy from a claimed slot.
     SnapshotMailbox<PanelDisplay> displayMailbox;
     PanelDisplay publishedDisplay{};
-    std::uint64_t publishedDisplayGeneration = 0;
+    std::atomic<std::uint64_t> displaySequence{0};
+    std::uint64_t publishedDisplayGeneration = 0, checkedPanelRevision = 0;
     SnapshotMailbox<SoundSnapshot> soundMailbox;
     SnapshotMailbox<u220::EngineFault> faultMailbox;
     // Last successful publication, accessed only on the audio thread.

@@ -90,8 +90,8 @@ NativeSession::CardResult NativeSession::cardResult(std::uint64_t requestId) con
 }
 
 bool NativeSession::updateCardSlots(std::uint64_t& revision, u220::PcmCardSlots& slots) const {
+    if (revision == cardRevision.load(std::memory_order_acquire)) return false;
     std::lock_guard<std::mutex> lock(mutex);
-    if (revision == cardRevision) return false;
     slots = cardSlots;
     revision = cardRevision;
     return true;
@@ -192,14 +192,22 @@ void NativeSession::advanceWithoutOutput(std::size_t count, double rate) noexcep
 void NativeSession::publish(float gain) noexcept {
     if (!audio) return;
     const auto generation = audio->generation();
-    const auto& lcd = audio->lcd();
+    const auto panelRevision = audio->panelRevision();
     const auto midiLed = audio->midiLed();
-    if (generation != publishedDisplayGeneration || midiLed != publishedDisplay.midiLed ||
-        !lcd.samePanelContent(publishedDisplay.lcd)) {
-        if (displayMailbox.publish([&](PanelDisplay& frame) { frame = {lcd, midiLed}; })) {
+    if (generation != publishedDisplayGeneration || panelRevision != checkedPanelRevision ||
+        midiLed != publishedDisplay.midiLed) {
+        const auto lcd = audio->panelLcd();
+        const bool changed = generation != publishedDisplayGeneration || midiLed != publishedDisplay.midiLed ||
+                             !lcd.samePanelContent(publishedDisplay.lcd);
+        if (!changed) {
+            checkedPanelRevision = panelRevision;
+        } else if (displayMailbox.publish([&](PanelDisplay& frame) { frame = {lcd, midiLed}; })) {
             publishedDisplay = {lcd, midiLed};
             publishedDisplayGeneration = generation;
+            checkedPanelRevision = panelRevision;
+            displaySequence.fetch_add(1, std::memory_order_release);
         }
+        // Failed mailbox claims leave the revision pending for the next block.
     }
     const auto revision = audio->ramRevision();
     const auto* media = audio->cardMedia();

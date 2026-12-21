@@ -107,8 +107,18 @@ struct Lcd {
         const auto i = (twoLines ? row * 40 : 0) + (col + shift) % (twoLines ? 40 : 80);
         return ddramKnown[i] ? ddram[i] : ' ';
     }
+    // Return a visible 24-column panel position, independent of the cell's glyph.
+    int visibleCursorCell() const noexcept {
+        if (!displayKnown || !displayEnabled || !cursor || characterRam || !validAddress(address))
+            return -1;
+        const unsigned row = twoLines && address >= 0x40 ? 1 : 0;
+        const unsigned width = twoLines ? 40 : 80;
+        const unsigned col = (address - row * 0x40 + width - shift) % width;
+        return col < 24 ? int(row * 24 + col) : -1;
+    }
     bool samePanelContent(const Lcd& other) const noexcept {
         if (displayKnown != other.displayKnown || displayEnabled != other.displayEnabled ||
+            visibleCursorCell() != other.visibleCursorCell() ||
             cgram != other.cgram || cgramKnown != other.cgramKnown)
             return false;
         if (!displayEnabled || (twoLines == other.twoLines && shift == other.shift &&

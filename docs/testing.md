@@ -1,4 +1,4 @@
-# Building and testing 0.0.42
+# Building and testing 0.0.44
 
 Start with a complete local clone of the commit under review and an empty build directory. Keep test media outside the checkout. These commands assume the repository root. Use CMake 3.22 or later, a C++17 compiler for the core, C++20 for the JUCE integration and Python 3.9 or later for the audit. The macOS build also needs Xcode command line tools. The macOS release target is universal (arm64 and x86_64). Run tests natively on each available Mac.
 
@@ -78,3 +78,15 @@ The firmware-backed idle handoff test boots eight independent processors and res
 For a shorter timing run use `u220_shell_test --handoff-timing "$ROM_FOLDER"` with the firmware 1.02 folder. Collect old and new results on the same quiet machine. Avoid running tests or builds concurrently. Compare lock wait, restart and playback separately. Scheduling outliers matter at small buffers. These measurements cannot establish a safe DAW track count.
 
 The ROM-free shell case exercises Unicode paths, missing and invalid preferences, skipped oversized files, strict required-file checks, PCM load diagnostics, status revisions and raw card buffer release. The native engine test exercises mounted card reuse and slot changes when matching images are available. The SysEx tests cover output reselection during driver calls and partial-frame rejection across generations.
+
+### Suspended processing and MIDI pressure
+
+Run `u220_shell_test --timing-matrix "$ROM_FOLDER"` on the same machine before and after changing the idle scheduler. The extended run measures 1, 4, 8 and 16 instances with 32, 64, 128 and 256 sample buffers. Compare the maximum and 99th percentile lock waits, restart times and playback times against the buffer deadline.
+
+On macOS and other POSIX systems the matrix also samples process CPU time in four 1.5 second windows at 48 kHz with a 64 sample buffer. These cover quiet suspension, a panel tap, audition MIDI and the period after the audition tail. The percentage is the total across all threads and instances, with 100% representing one core. Windows omits this measurement because MSVC clock() measures elapsed time.
+
+The paused-panel test checks display updates, rejected short MIDI messages and a SysEx request queued behind a nearly full UART during audition and host MIDI. Startup recovery checks rate changes during the settling countdown. The CPU test checks that JNC branches after both clear instructions. The firmware 1.02 native tests cover patch and six-part timbre writes and exchanges, including cancellation examples.
+
+### Session soak
+
+Run `u220_shell_test --session-soak "$ROM_FOLDER"` with 1.02 and the standard SN-U110-08 wave image filename. This optional test keeps one processor alive for 32 restores or firmware reloads, alternating slots through 64 card operations and editor lifetimes. On macOS it reports resident memory every eight cycles and fails if growth after warm-up exceeds 64 MiB. It detects large retained allocations. A passing run cannot rule out small leaks.

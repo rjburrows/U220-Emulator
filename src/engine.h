@@ -58,6 +58,7 @@ public:
     bool bootRetained(const BootCancelled& cancelled = {});    // run normal firmware startup from supplied SRAM
     bool initializeBlank(const BootCancelled& cancelled = {}); // firmware Memory Initialize and Write Patch
     bool midi(const std::uint8_t*, std::size_t) noexcept;
+    std::size_t midiInputSpace() const noexcept;
     bool midiInputEmpty() const noexcept;
     bool takeMidiOut(std::uint8_t&) noexcept;
     bool takeMidiOutOverflow() noexcept;
@@ -71,6 +72,8 @@ public:
     bool healthy() const noexcept;
     EngineFault faultDetails() const noexcept;
     const Lcd& lcd() const noexcept;
+    std::uint64_t panelRevision() const noexcept;
+    Lcd panelLcd() const noexcept;
     bool midiLed() const noexcept;
     NativeView view() const; // owner only, not callback/UI concurrently
     const BatteryImage& ram() const;

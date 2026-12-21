@@ -1,4 +1,4 @@
-U-220 processor ownership and recovery (0.0.42)
+U-220 processor ownership and recovery (0.0.44)
 
 The processor has one emulated board per instance. Verified immutable decoded
 wave data can be shared. The following rules keep the audio callback bounded
@@ -10,8 +10,9 @@ ProcessorAudio.cpp serializes processBlock, prepareToPlay, releaseResources
 and the idle loop with firmwareMutex. The host announces its arrival before
 locking. The idle worker only tries the lock and checks again after acquiring
 it. Each 5 ms quantum carries fractional frames forward at rates such as
-44.1 kHz. The worker advances in slices of one eighth of a host block,
-clamped to 4–32 frames. A new callback can still wait for an in-flight slice.
+44.1 kHz. The worker advances in slices of one sixteenth of a host block,
+clamped to 2–16 frames. One second after entering idle service the slice
+doubles to reduce lock overhead. The wake interval stays at 5 ms. A new callback can still wait for an in-flight slice.
 A host callback that completes between slices invalidates the idle quantum.
 Pending commands and releases remain slice-sensitive. Display and dirty-page
 publication normally run at the quantum boundary. Input, transfer settling
@@ -91,3 +92,16 @@ validation and decoding. Slot errors stay in the live session only.
 Persisted paths are UTF-8 and are converted at the filesystem boundary.
 The editor compares status revisions before reading the session message.
 Each editor keeps an independent revision and still checks its fault state.
+
+Display and input publication
+
+The firmware owner checks the LCD command, data and write-title counters before
+copying the panel. Engine changes and MIDI LED transitions also trigger a check.
+The editor reads the display mailbox on a new publication, a fault transition
+or a card notice change. Unchanged card slots skip the session mutex.
+
+Short host MIDI events must have a complete status and the expected number of
+seven-bit data bytes. A queued SysEx packet stays queued until the receive
+ring has space for the maximum frame. Changing the sample rate preserves the
+remaining transfer, audition and settling durations. A settling counter of
+one continues to wait for current sound memory to be published.

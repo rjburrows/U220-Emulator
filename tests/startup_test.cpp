@@ -7,6 +7,34 @@
 void check(bool, const char*);
 
 struct RestoreTestAccess {
+    static void checkTransferTiming(Processor& processor) {
+        check(Processor::serviceFrames(2, false) == 2 && Processor::serviceFrames(16, true) == 32,
+              "long suspensions amortise firmware bookkeeping");
+        processor.session.fault.store(true);
+        processor.pendingFirmwareTail.store(true);
+        check(!processor.hasIdleWork(), "faulted firmware ignores undrainable work");
+        processor.pendingFirmwareTail.store(false);
+        processor.session.fault.store(false);
+        processor.prepareToPlay(48000, 64);
+        processor.quietFrames = 2880;
+        processor.sysexRemaining = 960;
+        processor.auditionRemaining = 4800;
+        processor.prepareToPlay(96000, 64);
+        check(processor.quietFrames == 5760 && processor.sysexRemaining == 1920 &&
+              processor.auditionRemaining == 9600, "rate change preserves pending durations");
+        processor.prepareToPlay(44100, 32);
+        check(processor.quietFrames == 2646 && processor.idleSliceFrames == 2,
+              "short-buffer handoff and remaining 60 ms at 44.1 kHz");
+        processor.quietFrames = 1;
+        processor.prepareToPlay(96000, 256);
+        check(processor.quietFrames == 1 && processor.idleSliceFrames == 16,
+              "publication sentinel survives rate change");
+        processor.quietFrames = processor.sysexRemaining = 0;
+        processor.auditionRemaining = -1;
+        processor.prepareToPlay(48000, 128);
+        check(processor.quietFrames == 0 && processor.idleSliceFrames == 8, "inactive gate stays inactive");
+    }
+
     static bool buffered(Processor& processor) {
         const std::lock_guard<std::mutex> lock(processor.mutex);
         return processor.pendingRestore.has_value();
@@ -39,6 +67,7 @@ void checkStartupPersistence(const char* romFolder) {
 
     {
         Processor configured(settingsFile);
+        RestoreTestAccess::checkTransferTiming(configured);
         check(!configured.scanFirmware(romFolder, true).get().matches.empty(), "scan selected ROM folder");
         awaitBoot(configured);
         check(settingsFile.existsAsFile(), "successful Config selection saves ROM location");

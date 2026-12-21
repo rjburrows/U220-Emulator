@@ -5,6 +5,15 @@
 #include <cmath>
 namespace {
 constexpr unsigned hostEventLimit = 512;
+
+// Host events are complete messages. Reject truncated messages, running-status
+// fragments and status bytes embedded in data before they reach the UART.
+bool validShortMessage(const std::uint8_t* data, int size) noexcept {
+    if (size < 1 || size > 3 || data[0] < 0x80 || data[0] == 0xf0 || data[0] == 0xf7) return false;
+    if (juce::MidiMessage::getMessageLengthFromFirstByte(data[0]) != size) return false;
+    return (size < 2 || data[1] < 0x80) && (size < 3 || data[2] < 0x80);
+}
+
 using Clock = std::chrono::steady_clock;
 
 std::int64_t clockMs() noexcept {
@@ -19,7 +28,7 @@ void Processor::enableIdleService() {
 }
 
 int Processor::idleSliceSize(int hostFrames) noexcept {
-    return hostFrames > 0 ? std::clamp(hostFrames / 8, 4, maxIdleSliceFrames) : maxIdleSliceFrames;
+    return hostFrames > 0 ? std::clamp(hostFrames / 16, 2, maxIdleSliceFrames) : maxIdleSliceFrames;
 }
 
 void Processor::prepareToPlay(double rate, int maximumBlockSize) {
@@ -28,6 +37,8 @@ void Processor::prepareToPlay(double rate, int maximumBlockSize) {
     if (supported) {
         if (auditionRemaining > 0) auditionRemaining = int(std::ceil(auditionRemaining * rate / hostRate));
         if (sysexRemaining > 0) sysexRemaining = int(std::ceil(sysexRemaining * rate / hostRate));
+        // One denotes an elapsed settling window pending a successful publication.
+        if (quietFrames > 1) quietFrames = std::max(2, int(std::ceil(quietFrames * rate / hostRate)));
         hostRate = rate;
         // Yield firmware ownership sooner when the DAW has a short audio deadline.
         idleSliceFrames = idleSliceSize(maximumBlockSize);
@@ -61,6 +72,7 @@ void Processor::beginAudioBlock() noexcept {
     sysexPorts.audioGeneration(generation);
     if (audioGeneration != generation) {
         audioGeneration = generation;
+        waitingForSpace = false;
         settling.store(false);
         quietFrames = 0;
         if (generation && idleEnabled.load()) {
@@ -94,10 +106,13 @@ void Processor::processAudioBlock(juce::AudioBuffer<float>& audio, juce::MidiBuf
     // Signal before taking the lock. The end-of-block timestamp keeps the
     // idle worker parked once this callback relinquishes ownership.
     hostWaiting.store(true, std::memory_order_release);
-    const auto waitStarted = lockWait ? Clock::now() : Clock::time_point{};
+    const auto waitStarted = Clock::now();
     std::lock_guard<std::mutex> lock(firmwareMutex);
-    if (lockWait)
-        *lockWait = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - waitStarted).count();
+    const auto waited = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - waitStarted).count();
+    if (lockWait) *lockWait = waited;
+    // Only the host callback writes the peak, under firmwareMutex.
+    if (!isNonRealtime() && waited / 1000 > maximumWaitUs.load(std::memory_order_relaxed))
+        maximumWaitUs.store(waited / 1000, std::memory_order_relaxed);
     hostWaiting.store(false, std::memory_order_release);
     if (audio.getNumSamples() > 0) idleSliceFrames = idleSliceSize(audio.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
@@ -125,7 +140,12 @@ void Processor::processAudioBlock(juce::AudioBuffer<float>& audio, juce::MidiBuf
     midi.clear();
     finishFirmwareBlock(block, audio.getNumSamples());
     if (session.fault.load()) audio.clear();
-    lastHostBlock.store(clockMs(), std::memory_order_release);
+    const auto finished = Clock::now();
+    if (!isNonRealtime() && audio.getNumSamples() > 0 &&
+        std::chrono::duration<double>(finished - waitStarted).count() * hostRate > audio.getNumSamples())
+        lateBlocks.fetch_add(1, std::memory_order_relaxed);
+    lastHostBlock.store(std::chrono::duration_cast<std::chrono::milliseconds>(
+                            finished.time_since_epoch()).count(), std::memory_order_release);
 }
 
 bool Processor::beginFirmwareBlock() noexcept {
@@ -146,14 +166,23 @@ bool Processor::beginFirmwareBlock() noexcept {
 }
 
 void Processor::deliverHostMidi(RenderBlock& block, int samples, const juce::MidiBuffer& midi) noexcept {
-    unsigned events = 0;
+    unsigned events = 0, mirrored = 0;
+    constexpr unsigned mirrorBudget = 4096;
     for (const auto event : midi) {
         if (!audioGeneration || midiRecovery != MidiRecovery::none) break;
         // Logic can mirror the direct IAC stream as duplicate or incomplete AU events.
         // Exclude those before accounting, rendering, validation or queueing.
         if (wrapperType == wrapperType_AudioUnit && event.numBytes > 0 &&
-            (event.data[0] == 0xf0 || event.data[0] == 0xf7) && sysexPorts.directInputSelected())
+            (event.data[0] == 0xf0 || event.data[0] == 0xf7) && sysexPorts.directInputSelected()) {
+            if (++mirrored > mirrorBudget) {
+                // The unscreened tail may include releases. Drain the UART before
+                // releasing held notes. Never pass a mirrored packet to SysEx.
+                mirrorLimitHits.fetch_add(1, std::memory_order_relaxed);
+                recoverMidiOverload();
+                break;
+            }
             continue;
+        }
         if (events++ == hostEventLimit) {
             recoverMidiOverload();
             break;
@@ -162,7 +191,7 @@ void Processor::deliverHostMidi(RenderBlock& block, int samples, const juce::Mid
         if (midiRecovery != MidiRecovery::none) break;
         if (event.numBytes > 0 && event.data[0] == 0xf0)
             sysexPorts.hostInput(event.data, unsigned(event.numBytes));
-        else if (event.numBytes > 0 && event.numBytes <= 3 && event.data[0] != 0xf7 &&
+        else if (validShortMessage(event.data, event.numBytes) &&
                  !session.midi(event.data, std::size_t(event.numBytes)))
             recoverMidiOverload();
     }
@@ -171,7 +200,13 @@ void Processor::deliverHostMidi(RenderBlock& block, int samples, const juce::Mid
 void Processor::deliverDueSysex() noexcept {
     if (sysexRemaining > 0 || midiRecovery != MidiRecovery::none) return;
 
-    if (!sysexPorts.hasPendingInput()) return;
+    // Leave the complete packet queued until even the largest frame fits.
+    // The firmware owner is the only UART producer during this slice.
+    const bool pending = sysexPorts.hasPendingInput();
+    const bool blocked = pending && session.midiInputSpace() < Sysex7Assembler::maxFrameSize;
+    if (blocked && !waitingForSpace) sysexDeferrals.fetch_add(1, std::memory_order_relaxed);
+    waitingForSpace = blocked;
+    if (!pending || blocked) return;
     NativeSysexPorts::Packet packet;
     // Close the gate before removing the final queued packet.
     const bool alreadySettling = settling.exchange(true);
@@ -261,7 +296,10 @@ void Processor::finishFirmwareBlock(RenderBlock& block, int samples, bool publis
             }
         }
     }
-    if (publish || settling.load(std::memory_order_relaxed)) session.publish(target);
+    // An idle slice needs a fresh snapshot only when the quiet window expires.
+    const bool completing = quietFrames > 0 && quietFrames <= samples + 1 &&
+                            settling.load(std::memory_order_relaxed);
+    if (publish || completing) session.publish(target);
     updateTransferGate(samples);
     const bool tail = audioGeneration && !session.fault.load() &&
                       (settling.load(std::memory_order_relaxed) || auditionRemaining >= 0 || sysexRemaining > 0 || !session.midiInputEmpty() ||

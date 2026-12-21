@@ -41,3 +41,11 @@ Paste the diagnostics into a text editor and **remove names, local paths and pri
 Follow [Contributing](../CONTRIBUTING.md) for ordinary reports and [Security](../SECURITY.md) for sensitive issues. Keep ROMs, dumps, saved memory and personal projects private.
 
 [User guide](user-guide.md) · [Known limitations](known-limitations.md)
+
+## Timing and transfer diagnostics
+
+Open **Tools** and use **Copy diagnostics**. Counters cover the current instance since launch. Over-budget callbacks exceeded the duration of their audio buffer, including time waiting for the firmware lock. This is a warning sign, not a count of audible dropouts. Offline rendering is excluded. Try a larger buffer or fewer simultaneously active instances.
+
+SysEx deferrals count periods when MIDI input was too full to safely accept a complete frame. An AU mirror limit hit means more than 4,096 mirrored packets arrived in one buffer while direct input was selected. The plug-in stops reading the rest of that host buffer and releases held notes after draining accepted MIDI. Check for duplicated MIDI routes.
+
+If the SysEx page reports five seconds without progress, resume host audio and pause other MIDI traffic. The warning does not cancel a transfer. If it remains stuck, stop the sender, choose **Reset input**, then resend the complete transfer. For an audio fault, use **Config → Warm boot** before resending.

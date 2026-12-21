@@ -2,11 +2,51 @@
 #include "../plugin/StandaloneStateFile.h"
 #include "../plugin/PanelLayout.h"
 #include "../src/catalog.h"
+#include "../src/lcd.h"
 #include <iostream>
 #include <thread>
 void check(bool, const char*);
 
+static void checkNameCursor() {
+ u220::Lcd lcd;
+ lcd.displayKnown = lcd.displayEnabled = lcd.cursor = true;
+ lcd.ddramKnown.fill(true);
+ lcd.ddram.fill(' ');
+ lcd.address = 0x4c;
+ check(lcd.visibleCursorCell() == 36, "Underline first name character even on a space");
+ auto previous = lcd;
+ ++lcd.address;
+ check(lcd.visibleCursorCell() == 37 && !lcd.samePanelContent(previous),
+       "Cursor movement alone refreshes the display");
+ lcd.shift = 1;
+ check(lcd.visibleCursorCell() == 36, "Cursor follows shifted display memory");
+ lcd.characterRam = true;
+ check(lcd.visibleCursorCell() == -1, "Custom glyph writes hide the cursor");
+ lcd.characterRam = false;
+ lcd.address = 0x59;
+ check(lcd.visibleCursorCell() == -1, "Offscreen cursor stays hidden");
+ lcd.address = 0x4d;
+ lcd.cursor = false;
+ check(!lcd.samePanelContent(previous), "Leaving name edit clears the underline");
+ previous = lcd;
+ ++lcd.address;
+ check(lcd.samePanelContent(previous), "Hidden cursor movement needs no repaint");
+}
+
 void checkSettings(juce::AudioProcessor& processor) {
+ checkNameCursor();
+ for (auto line : {"Timbr=T-002:", "Timbr=T-   :", " Patch Name=", "Timbre Name="})
+  check(u220::panel::editNameStart(line) == 12, "Blank name padding starts after the label");
+ check(u220::panel::editNameStart("RX  01|02|03") == std::string_view::npos,
+       "Keep the MIDI note glyph outside name fields");
+ for (auto heading : {"P-02: ", "P-02  ", "T-002:", "T-002 "}) {
+  for (int col = 0; col < 24; ++col) {
+   check(u220::panel::playNameCell(heading, 0, col) == (col >= 6 && col < 18),
+         "Blank names stay blank while the play separator blinks");
+   check(!u220::panel::playNameCell(heading, 1, col), "RX activity stays visible");
+  }
+ }
+ check(!u220::panel::playNameCell("Data/Write/Patch", 0, 6), "Preserve other LCD pages");
  std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
  const auto button = [](juce::Component& parent, const char* id) {
   auto* result = dynamic_cast<juce::Button*>(parent.findChildWithID(id));

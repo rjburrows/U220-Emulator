@@ -15,7 +15,7 @@ void require(bool ok, const juce::String& detail) {
 
 struct Sandbox {
     juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                          .getNonexistentChildFile("u220-default-test", "", false);
+                          .getChildFile("u220-default-test-" + juce::Uuid().toString());
     juce::File settings = root.getChildFile("rom-location.xml");
     ~Sandbox() { root.deleteRecursively(); }
 };

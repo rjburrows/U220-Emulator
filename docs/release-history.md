@@ -1,5 +1,9 @@
 # Release history
 
+## 0.0.44 experimental test build
+
+Includes changes from the local 0.0.43 build. Updates patch and timbre editing, native macOS standalone controls, idle processing, MIDI buffering and diagnostics. See the [preview notes](preview-notes.md).
+
 ## 0.0.42 experimental release candidate
 
 - Updated Config to the three-column layout. Tools includes build, host and audio configuration details. Windows checksum files now use LF endings for cross-platform verification.

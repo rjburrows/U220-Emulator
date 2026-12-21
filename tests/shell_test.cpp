@@ -9,6 +9,9 @@
 #include <chrono>
 #include <atomic>
 #include <cstdlib>
+#if JUCE_MAC
+#include <mach/mach.h>
+#endif
 thread_local bool countAllocations=false;
 thread_local unsigned allocations=0;
 void* operator new(std::size_t n){if(countAllocations)++allocations;if(auto* p=std::malloc(n?n:1))return p;throw std::bad_alloc();}
@@ -51,6 +54,10 @@ void checkPausedPanelTap(const char* romFolder) {
         return frame.lcd.row(0).substr(0, 4);
     };
     check(patch() == "P-01", "paused tap starts on P-01");
+    const auto originalFrame = processor.session.displayRevision();
+    processor.session.publish(processor.gain.load());
+    check(originalFrame && originalFrame == processor.session.displayRevision(),
+          "unchanged LCD and LED do not publish a duplicate frame");
 
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
     const auto press = [](juce::Button& key) {
@@ -82,9 +89,38 @@ void checkPausedPanelTap(const char* romFolder) {
         check(patch() == expected, "a complete between-block Value tap reaches firmware exactly once");
     };
     tap(13, "P-02");
+    check(processor.session.displayRevision() != originalFrame, "patch change publishes a new frame");
     tap(12, "P-01");
     processor.editorBeingDeleted(editor.get());
-    std::cout << "PASS: Value Up and Down survive a paused audio callback\n";
+    // No idle worker in this fixture. Exercise malformed messages and mixed
+    // traffic against the same single firmware owner as the audio callback.
+    const auto capacity = processor.session.midiInputSpace();
+    const std::uint8_t truncated[]{0x90, 60};
+    const std::uint8_t badData[]{0xb0, 1, 0x90};
+    check(midi.addEvent(truncated, sizeof truncated, 0) && midi.addEvent(badData, sizeof badData, 0),
+          "queue malformed host events");
+    juce::AudioBuffer<float> oneFrame(2, 1);
+    processor.processBlock(oneFrame, midi);
+    check(processor.session.midiInputSpace() == capacity, "malformed messages never enter firmware");
+
+    const std::uint8_t controller[]{0xb0, 1, 0};
+    while (processor.session.midiInputSpace() > 8)
+        check(processor.session.midi(controller, sizeof controller), "fill UART with complete controllers");
+    const std::uint8_t request[]{0xf0, 0x41, 0x10, 0x2b, 0x11, 0, 0, 0, 0, 0, 0x10, 0x70, 0xf7};
+    const auto submitted = processor.sysexPorts.view().submitted;
+    check(processor.sysexPorts.hostInput(request, sizeof request), "queue request behind busy MIDI input");
+    processor.requestAudition();
+    midi.addEvent(juce::MidiMessage::programChange(2, 0), 0);
+    processor.processBlock(oneFrame, midi);
+    check(processor.sysexDeferrals == 1 && processor.sysexPorts.hasPendingInput() &&
+          processor.sysexPorts.view().submitted == submitted,
+          "busy UART defers SysEx without dropping the frame");
+    for (int i = 0; i < 400; ++i) processor.processBlock(audio, midi);
+    const auto view = processor.sysexPorts.view();
+    check(view.submitted == submitted + 1 && !view.inputError && !processor.transferBusy() &&
+          processor.session.midiInputEmpty() && !processor.session.fault,
+          "mixed traffic drains with exactly one SysEx submission");
+    std::cout << "PASS: paused panel taps, display publication and mixed MIDI pressure\n";
 }
 
 void checkPanelInputPrecedence() {
@@ -353,6 +389,63 @@ void checkCardSession(Processor& processor, const char* romFolder) {
  std::cout << "PASS: two-slot controls, card worker, duplicate and illegal-image handling, state restore and allocation-free media adoption\n";
 }
 
+// Optional ROM-backed soak. Use a single processor so leaked generations,
+// editors and card images accumulate instead of being hidden by teardown.
+void checkSessionSoak(const char* folder) {
+    Processor unit;
+    const auto path = juce::String::fromUTF8(folder);
+    const auto card = juce::File(path).getChildFile("roland_u220_waverom4_(sn-u110-08).bin");
+    check(card.existsAsFile(), "soak requires the SN-U110-08 wave image");
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    unit.prepareToPlay(48000, 256);
+    const auto finish = [&] {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (unit.session.busy && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        check(!unit.session.busy, "soak worker timeout");
+        unit.processBlock(audio, midi);
+        check(unit.session.loaded && !unit.session.fault, "soak firmware health");
+    };
+    unit.selectFirmware(path, 2);
+    finish();
+    juce::MemoryBlock saved;
+    unit.getStateInformation(saved);
+    check(saved.getSize() > 0, "soak initial state");
+   #if JUCE_MAC
+    std::uint64_t baseline = 0;
+   #endif
+    for (int cycle = 1; cycle <= 32; ++cycle) {
+        const auto old = unit.session.audioGeneration();
+        if (cycle % 4 == 0) unit.selectFirmware(path, 2);
+        else unit.setStateInformation(saved.getData(), int(saved.getSize()));
+        finish();
+        check(unit.session.audioGeneration() != old, "soak adopts replacement engine");
+        for (const bool insert : {true, false}) {
+            const auto ticket = unit.session.requestCard(cycle % 2, insert ? card.getFullPathName().toStdString()
+                                                                         : std::string{});
+            finish();
+            check(ticket && unit.session.cardResult(ticket).outcome == NativeSession::CardOutcome::succeeded,
+                  "soak mount and eject");
+            std::unique_ptr<juce::AudioProcessorEditor> editor(unit.createEditorAndMakeActive());
+            check(editor != nullptr, "soak creates editor");
+            unit.editorBeingDeleted(editor.get());
+        }
+       #if JUCE_MAC
+        if (cycle % 8 == 0) {
+            mach_task_basic_info_data_t info{};
+            mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+            check(task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+                            reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS, "read resident size");
+            if (!baseline) baseline = info.resident_size;
+            std::cout << cycle << " cycles, resident bytes " << info.resident_size << std::endl;
+            check(info.resident_size <= baseline + 64ull * 1024 * 1024, "soak resident growth exceeds 64 MiB");
+        }
+       #endif
+    }
+    std::cout << "PASS: 32 reloads and restores, 64 card operations and editor lifetimes\n";
+}
+
 #if JUCE_MAC
 void checkHostedClick();
 #endif
@@ -379,6 +472,7 @@ int main(int argc,char**argv){try{check(runStateCodecTests()==0,"state codec tes
  }
  if(argc==3 && std::string_view(argv[1])=="--panel-tap"){checkPausedPanelTap(argv[2]);return 0;}
  if(argc==3 && std::string_view(argv[1])=="--idle-service"){checkIdleService(argv[2]);return 0;}
+ if(argc==3 && std::string_view(argv[1])=="--session-soak"){checkSessionSoak(argv[2]);return 0;}
  if(argc==3 && std::string_view(argv[1])=="--startup"){checkStartupPersistence(argv[2]);return 0;}
  if(argc==3 && std::string_view(argv[1])=="--timing-matrix"){measureIdleHandoff(argv[2],true);return 0;}
  if(argc==3 && std::string_view(argv[1])=="--handoff-timing"){measureIdleHandoff(argv[2]);return 0;}

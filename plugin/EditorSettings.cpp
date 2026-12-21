@@ -25,6 +25,7 @@ EditorSettings::EditorSettings(Processor& p, std::function<void()> close, std::f
 }
 
 void EditorSettings::open(unsigned index) {
+    lastTransferProgress = 0;
     defaultRevision = UINT_MAX;
     if (index == 0) {
         const auto [folder, revision] = processor.configuredRoms();
@@ -128,6 +129,7 @@ void EditorSettings::changeCard(unsigned slot, const juce::File& file) {
 }
 
 void EditorSettings::updateCardNotice() {
+    if (!cardOperation && notice.isEmpty()) return;
     const auto now = juce::Time::getMillisecondCounterHiRes();
     if (cardOperation && now >= cardCheckUntil) {
         const auto result = processor.session.cardResult(cardOperation);
@@ -260,7 +262,7 @@ void EditorSettings::bindTools() {
     auto& toolsPage = page(2);
     heading(toolsHeading, "Diagnostics");
     place(toolsPage, toolsHeading, nullptr, {0, 0, 692, 20});
-    place(toolsPage, diagnostics, "tools.diagnostics", {0, 26, 692, 242});
+    place(toolsPage, diagnostics, "tools.diagnostics", {0, 22, 692, 256});
     place(toolsPage, copyDiagnostics, "tools.copyDiagnostics", {0, 282, 210, 32});
     copyDiagnostics.onClick = [this] {
         updateDiagnostics(processor.session.loaded, processor.session.fault);
@@ -343,6 +345,18 @@ void EditorSettings::updateSysex(bool loaded, bool busy, bool fault, const juce:
     if (sysexFileStatus.isNotEmpty() && !ports.fileActive && !ports.inputError && !ports.outputError)
         message = sysexFileStatus;
     if (!ports.fileStatus.empty()) message += "\n" + juce::String(ports.fileStatus);
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    if (!processor.transferBusy() || !lastTransferProgress || ports.submitted != lastSubmitted ||
+        ports.fileDelivered != lastDelivered) {
+        lastTransferProgress = now;
+        lastSubmitted = ports.submitted;
+        lastDelivered = ports.fileDelivered;
+    }
+    if (fault)
+        message = "Firmware stopped. Open Config, choose Warm boot and resend the complete transfer.";
+    else if (!ports.inputError && processor.transferBusy() && now - lastTransferProgress >= 5000)
+        message = "No SysEx progress for 5 seconds. Resume audio or pause other MIDI. "
+                  "If still stalled, stop the sender, Reset input and resend the complete transfer.";
     setMessage(message);
 }
 
@@ -365,6 +379,10 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
                             processor.diagnosticRateHz.load(),
                             processor.diagnosticBlockSize.load(),
                             processor.midiRecoveries.load(std::memory_order_relaxed),
+                            processor.lateBlocks.load(std::memory_order_relaxed),
+                            processor.sysexDeferrals.load(std::memory_order_relaxed),
+                            processor.mirrorLimitHits.load(std::memory_order_relaxed),
+                            processor.maximumWaitUs.load(std::memory_order_relaxed),
                             ports.received,
                             ports.submitted,
                             ports.sent,
@@ -416,6 +434,10 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
                                  : juce::String{}) +
             "\nAudio fault: " + (state.fault ? "Yes" : "No") +
             " | MIDI overload recoveries: " + juce::String(state.recoveries) + faultDetail +
+            "\nOver-budget callbacks: " + juce::String(state.late) +
+            " | Peak lock wait: " + juce::String(juce::int64(state.waitUs)) + " us" +
+            "\nSysEx deferrals: " + juce::String(state.deferred) +
+            " | AU mirror limit hits: " + juce::String(state.mirrorLimits) +
             "\nHost buses: Mix enabled, Direct 1 " +
             (state.direct1 ? "enabled" : "disabled") + ", Direct 2 " +
             (state.direct2 ? "enabled" : "disabled") +

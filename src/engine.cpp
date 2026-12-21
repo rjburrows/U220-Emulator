@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <string_view>
 namespace u220 {
 namespace {
 struct Stop {};
@@ -104,6 +105,50 @@ struct Engine::Impl {
     std::uint16_t pressed = 0, physicalDown = 0;
     std::array<std::uint64_t, 14> panelUntil{};
     Lcd lcd;
+    // Preserve the outgoing name before Exchange replaces the edit buffer.
+    // Only the panel copy is annotated. Firmware reads the original LCD.
+    std::array<std::uint8_t, 24> writeTitle{};
+    enum class WriteStage { inactive, awaitingConfirmation, confirmed };
+    WriteStage writeStage = WriteStage::inactive;
+    static constexpr std::string_view completedPrompt = "   Function Completed.  ";
+    bool completionVisible = false;
+    bool showsCompletion() const noexcept {
+        return std::equal(completedPrompt.begin(), completedPrompt.end(), lcd.ddram.begin() + 40);
+    }
+    std::uint64_t titleChanges = 0;
+    void setWriteStage(WriteStage stage) noexcept {
+        if (stage != writeStage) ++titleChanges;
+        writeStage = stage;
+        completionVisible = false;
+    }
+    void captureWriteTitle() noexcept {
+        setWriteStage(WriteStage::inactive);
+        const auto* text = reinterpret_cast<const char*>(lcd.ddram.data());
+        const std::string_view heading(text, 24), prompt(text + 40, 24);
+        // Only a temporary-buffer operation has this source. Copy uses
+        // stored records and must retain its native title.
+        if (prompt.substr(10, 7) != "Temp:P-" && prompt.substr(10, 6) != "Tmp:T-") return;
+        constexpr std::string_view patch = "Data/Write/Patch";
+        constexpr std::string_view timbre = "Data/Write/Timbre[";
+        unsigned source;
+        if (heading.substr(0, patch.size()) == patch) {
+            source = 0x7430;
+        } else if (heading.substr(0, timbre.size()) == timbre) {
+            const char part = heading[timbre.size()];
+            if (part < '1' || part > '6') return;
+            source = 0x7480 + unsigned(part - '1') * 32;
+        } else {
+            return;
+        }
+        writeTitle.fill(' ');
+        const auto label = heading.substr(11, source == 0x7430 ? 5 : 9);
+        std::copy(label.begin(), label.end(), writeTitle.begin());
+        for (unsigned i = 0; i < 12; ++i) {
+            const auto c = ram[source + i];
+            writeTitle[12 + i] = c ? c : ' ';
+        }
+        setWriteStage(WriteStage::awaitingConfirmation);
+    }
     const char* fault = "";
     unsigned pc = 0x2080;
     std::array<float, 6> previous{}, current{};
@@ -230,6 +275,10 @@ struct Engine::Impl {
                                   : offset == lcdData  ? lcd.data(value, cpu.totalCycles())
                                                        : Lcd::Write::Unsupported;
             if (accepted != Lcd::Write::Accepted) stop("LCD transaction rejected");
+            if (writeStage == WriteStage::confirmed) {
+                if (showsCompletion()) completionVisible = true;
+                else if (completionVisible) setWriteStage(WriteStage::inactive);
+            }
             return;
         }
         case effectsBank:
@@ -486,7 +535,7 @@ bool Engine::initializeBlank(const BootCancelled& cancelled) {
 }
 bool Engine::midi(const std::uint8_t* bytes, std::size_t n) noexcept {
     auto& m = *impl;
-    if (!bytes || n > m.midiQueue.size() - (m.write - m.read)) return false;
+    if (!bytes || n > midiInputSpace()) return false;
     // Incoming host events are already available at their scheduled sample.
     // Honor the spacing from the last delivered byte without adding another
     // byte period to the start of a fresh event (or to a looped-back TX byte).
@@ -494,6 +543,9 @@ bool Engine::midi(const std::uint8_t* bytes, std::size_t n) noexcept {
     for (std::size_t i = 0; i < n; ++i)
         m.midiQueue[m.write++ % m.midiQueue.size()] = bytes[i];
     return true;
+}
+std::size_t Engine::midiInputSpace() const noexcept {
+    return impl->midiQueue.size() - (impl->write - impl->read);
 }
 bool Engine::midiInputEmpty() const noexcept {
     return impl->read == impl->write;
@@ -521,6 +573,20 @@ void Engine::panel(std::uint16_t mask, std::uint16_t cancelled) noexcept {
     if (mask == m.physicalDown && !cancelled) return;
     const auto now = m.cpu.totalCycles();
     const auto rising = std::uint16_t(mask & ~m.physicalDown);
+    constexpr unsigned enter = 1u << 3, valueUp = 1u << 13;
+    using Stage = Impl::WriteStage;
+    // Only the positive response to the firmware's own prompt can arm a title.
+    // A cancellation or unrelated navigation invalidates the outgoing record.
+    if (cancelled) {
+        m.setWriteStage(Stage::inactive);
+    } else if (rising == enter) {
+        m.captureWriteTitle();
+    } else if (rising) {
+        constexpr std::string_view prompt = "Sure?";
+        const bool confirm = rising == valueUp && m.writeStage == Stage::awaitingConfirmation &&
+                             std::equal(prompt.begin(), prompt.end(), m.lcd.ddram.begin() + 40);
+        m.setWriteStage(confirm ? Stage::confirmed : Stage::inactive);
+    }
     m.physicalDown = mask;
     for (unsigned b = 0; b < m.panelUntil.size(); ++b) {
         const auto bit = 1u << b;
@@ -546,6 +612,17 @@ float Engine::restoredGain() const noexcept {
 bool Engine::healthy() const noexcept {
     return !impl->failed;
 }
+std::uint64_t Engine::panelRevision() const noexcept {
+    return impl->lcd.commands + impl->lcd.dataWrites + impl->titleChanges;
+}
+
+Lcd Engine::panelLcd() const noexcept {
+    auto result = impl->lcd;
+    if (impl->completionVisible)
+        std::copy(impl->writeTitle.begin(), impl->writeTitle.end(), result.ddram.begin());
+    return result;
+}
+
 const Lcd& Engine::lcd() const noexcept {
     return impl->lcd;
 }

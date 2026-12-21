@@ -602,7 +602,7 @@ void checkRoute(const char* folder, Wrapper::WrapperType wrapper, bool safe, con
     juce::MidiBuffer midi;
     const auto render = [&](int blocks) {
         for (int i = 0; i < blocks; ++i) processor.processBlock(audio, midi);
-        check(!processor.session.fault && !processor.midiRecoveries, "healthy MIDI path");
+        check(!processor.session.fault && processor.midiRecoveries.load() == processor.mirrorLimitHits.load(), "only deliberate mirror saturation triggers recovery");
     };
     render(1);
     auto& ports = processor.sysexPorts;
@@ -678,6 +678,16 @@ void checkRoute(const char* folder, Wrapper::WrapperType wrapper, bool safe, con
         check(peak > 0.0001f, "host performance MIDI remains audible");
         midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
         render(30);
+    }
+    if (au) {
+        const auto prior = ports.view().submitted;
+        injectDirect(*backend, request);
+        waitFor([&] { return ports.hasPendingInput(); }, "direct request queued before mirror flood");
+        for (unsigned i = 0; i < 4200; ++i) host(request);
+        render(240);
+        check(processor.mirrorLimitHits == 1 && !ports.view().inputError &&
+              ports.view().submitted == prior + 1 && !processor.transferBusy(),
+              "bounded AU mirror flood leaves direct transfer intact");
     }
     ports.configure({}, "virtual-out");
     check(!ports.directInputSelected(), "None clears direct selection immediately");

@@ -1,0 +1,17 @@
+# Intel MCS-96 instruction set, CLR and CLRB (270646-002, pp. 175-176).
+# Set Z and clear N, C and V. Match only the pinned direct opcode bodies.
+file(READ "${multiply_generated}" clear_ops)
+function(patch_clear opcode width zero)
+  set(original "void Mcs96Cpu::${opcode}()\n{\n\tOP1 = read_pc();\n\treg_w${width}(OP1, ${zero});\n\tnext(4);\n}")
+  string(FIND "${clear_ops}" "${original}" first)
+  string(FIND "${clear_ops}" "${original}" last REVERSE)
+  if(first EQUAL -1 OR NOT first EQUAL last)
+    message(FATAL_ERROR "Expected exactly one pinned MCS96 ${opcode} body")
+  endif()
+  string(REPLACE "next(4);" "set_nz${width}(0);\n\tnext(4);" patched "${original}")
+  string(REPLACE "${original}" "${patched}" result "${clear_ops}")
+  set(clear_ops "${result}" PARENT_SCOPE)
+endfunction()
+patch_clear(clr_direct_1w_full 16 0x0000)
+patch_clear(clrb_direct_1b_full 8 0x00)
+file(WRITE "${multiply_generated}" "${clear_ops}")

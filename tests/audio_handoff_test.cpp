@@ -2,6 +2,7 @@
 #include <future>
 #include <iostream>
 #include <chrono>
+#include <ctime>
 #include <thread>
 void check(bool, const char*);
 
@@ -109,6 +110,43 @@ void measureIdleHandoff(const char* romFolder, bool extended) {
                 std::this_thread::sleep_for(5ms);
             check(processor->session.loaded, "timing run boots firmware");
         }
+
+       #if !JUCE_WINDOWS
+        // POSIX clock() sums CPU time across all threads. MSVC measures wall time.
+        if (extended) {
+            const auto profile = [&](const char* phase) {
+                const auto start = Clock::now();
+                const auto cpu = std::clock();
+                std::this_thread::sleep_for(1500ms);
+                const auto end = std::clock();
+                const auto wall = std::chrono::duration<double>(Clock::now() - start).count();
+                if (cpu != std::clock_t(-1) && end >= cpu)
+                    std::cout << instanceCount << " suspended instance(s), " << phase << ": "
+                              << 100. * double(end - cpu) / CLOCKS_PER_SEC / wall
+                              << "% of one CPU core (process total)" << std::endl;
+            };
+            for (auto& processor : processors) processor->prepareToPlay(48000, 64);
+            std::this_thread::sleep_for(1500ms);
+            profile("quiet");
+            for (auto& processor : processors) {
+                constexpr std::uint16_t up = 1u << 13;
+                processor->session.setPanelButtons(up, false, 0, up);
+                processor->session.setPanelButtons(0);
+            }
+            profile("panel");
+            for (auto& processor : processors) {
+                constexpr std::uint16_t down = 1u << 12;
+                processor->session.setPanelButtons(down, false, 0, down);
+                processor->session.setPanelButtons(0);
+            }
+            std::this_thread::sleep_for(1500ms);
+            for (auto& processor : processors) processor->requestAudition();
+            profile("audition MIDI");
+            profile("after tail");
+            for (auto& processor : processors)
+                check(!processor->session.fault, "suspended profiling preserves firmware health");
+        }
+       #endif
 
         for (const auto blockSize : buffers) {
             juce::AudioBuffer<float> audio(2, blockSize);

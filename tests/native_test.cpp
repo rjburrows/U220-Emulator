@@ -192,6 +192,75 @@ void checkPcmCards(const std::shared_ptr<const u220::NativeRoms>& roms, const u2
  std::cout << "PASS: firmware detects and plays SN-U110-08 and -09 in both U-220 sockets, including removal during a note\n";
 }
 
+// Exercise real front-panel edits and verify the entire saved record, including
+// parameters beyond the twelve display characters. Part zero denotes a patch.
+void checkWriteAndExchange(const std::shared_ptr<const u220::NativeRoms>& roms,
+                           const u220::BatteryImage& initial, unsigned part, bool exchange,
+                           bool cancel = false) {
+ const bool patch = part == 0;
+ const unsigned size = patch ? 80 : 32;
+ const unsigned stored = patch ? 0x3000 : 0x4400;
+ const unsigned temporary = patch ? 0x7430 : 0x7480 + (part - 1) * size;
+ auto memory = initial;
+ // Seed slot two with a valid, distinct destination for overwrite and exchange.
+ std::copy_n(memory.begin() + stored, size, memory.begin() + stored + size);
+ memory[stored + size] = 'Z';
+ u220::Engine engine(roms, &memory);
+ check(engine.bootRetained(), "Boot Write test");
+ const auto key = [&](unsigned bit) {
+  engine.panel(1u << bit);
+  check(engine.runMilliseconds(5), "Press edit key");
+  engine.panel(0);
+  check(engine.runMilliseconds(350), "Settle edit key");
+ };
+ const auto keys = [&](std::initializer_list<unsigned> sequence) {
+  for (auto bit : sequence) key(bit);
+ };
+ keys({0, 11});
+ if (!patch) key(11);
+ keys({3, 3});
+ for (unsigned i = 1; i < part; ++i) key(5);
+ key(13); // Increment the first character.
+ if (patch) keys({2, 11, 3, 3, 13, 2, 2, 2, 2}); // Chorus 1 -> Chorus 2.
+ else keys({2, 11, 11, 3, 12, 2, 2, 2}); // Level 127 -> 126.
+ const auto before = engine.ram();
+ const auto edited = before.begin() + temporary;
+ const std::string name = patch ? "Bcoust Piano" : "B.Piano 2   ";
+ check(std::equal(name.begin(), name.end(), edited), "Edit the selected name");
+ check(!std::equal(edited + 12, edited + size, before.begin() + stored + 12), "Edit a sound parameter");
+ keys({1, 3});
+ if (!patch) key(11);
+ key(3);
+ if (exchange) {
+  key(13);
+  if (!patch) key(13); // Skip Write+Ren.
+ }
+ keys({11, 13, 3});
+ check(engine.lcd().row(1).find("Sure?") == 0, "Confirm slot two");
+ if (cancel) {
+  key(12); // VALUE - declines the firmware prompt.
+  const auto& after = engine.ram();
+  check(std::equal(before.begin() + stored + size, before.begin() + stored + 2 * size,
+                   after.begin() + stored + size), "Cancelled write preserves slot two");
+  check(engine.panelLcd().row(0) == engine.lcd().row(0) &&
+        engine.lcd().row(1).find("Function Completed") == std::string::npos,
+        "Cancellation cannot show a saved name");
+  return;
+ }
+ key(13);
+ check(engine.runMilliseconds(550), "Allow exchange to finish");
+ check(engine.lcd().row(1) == "   Function Completed.  ", "Firmware reports completion");
+ check(engine.panelLcd().row(0).substr(12) == name, "Confirmation names the saved sound");
+ const auto& result = engine.ram();
+ check(std::equal(edited, edited + size, result.begin() + stored + size), "Destination holds edited record");
+ check(std::equal(before.begin() + stored, before.begin() + stored + size, result.begin() + stored),
+       "Source storage is unchanged");
+ const auto expected = exchange ? before.begin() + stored + size : edited;
+ check(std::equal(expected, expected + size, result.begin() + temporary), "Correct temporary record after operation");
+ check(engine.runMilliseconds(2000) && engine.panelLcd().row(0) == engine.lcd().row(0),
+       "Confirmation clears");
+}
+
 int main(int argc,char**argv){if(argc<2){std::cout<<"SKIP: needs owned ROM folder\n";return 77;}try{
  const auto sharedRoms = u220::prepareRoms(argv[1], 2);
  const bool only102 = argc == 3 && std::string_view(argv[2]) == "--firmware-102";
@@ -200,6 +269,12 @@ int main(int argc,char**argv){if(argc<2){std::cout<<"SKIP: needs owned ROM folde
   u220::Engine a(roms),b(roms);
   if(!a.initializeBlank() || !b.initializeBlank())throw std::runtime_error("rev "+std::to_string(rev)+" boot: "+a.view().fault+" ["+a.view().lcd.row(0)+"] ["+a.view().lcd.row(1)+"]");
   check(a.view().lcd.row(0).find("Acoust Piano")!=std::string::npos,"native piano patch display");
+  if (rev == 2) {
+   for (unsigned part = 0; part <= 6; ++part)
+    for (bool exchange : {false, true}) checkWriteAndExchange(roms, a.ram(), part, exchange);
+   checkWriteAndExchange(roms, a.ram(), 0, false, true);
+   checkWriteAndExchange(roms, a.ram(), 6, true, true);
+  }
   for (unsigned key : {13u, 12u}) {
    for (auto* engine : {&a, &b}) {
     engine->panel(1u << key);

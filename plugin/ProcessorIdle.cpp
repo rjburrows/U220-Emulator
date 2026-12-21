@@ -9,7 +9,11 @@ constexpr auto panelTail = 1s;
 constexpr auto midiTail = 500ms;
 }
 bool Processor::hasIdleWork() const noexcept {
-    return session.needsFirmwareService() || sysexPorts.hasPendingInput() || audition.load() ||
+    // A replacement engine must still be adopted after a fault. Pending
+    // packets alone must not keep waking an engine that cannot receive them.
+    if (session.needsFirmwareService()) return true;
+    if (session.fault.load()) return false;
+    return sysexPorts.hasPendingInput() || audition.load() ||
            pendingFirmwareTail.load(std::memory_order_relaxed);
 }
 
@@ -30,7 +34,7 @@ void Processor::idleLoop() {
     while (!stopIdle.load(std::memory_order_relaxed)) {
         releaseCompletedRestore();
         const auto now = Clock::now();
-        if (!hasIdleWork() && now >= serviceUntil) {
+        if (!hasIdleWork() && (session.fault.load() || now >= serviceUntil)) {
             idleWake.wait();
             continue;
         }
@@ -59,7 +63,9 @@ void Processor::idleLoop() {
                 remaining = int(exact);
                 fractionalFrames = exact - remaining;
             }
-            const int count = std::min(remaining, idleSliceFrames);
+            // Short slices near a likely restart, then amortise lock and
+            // bookkeeping costs during sustained background transfers.
+            const int count = std::min(remaining, serviceFrames(idleSliceFrames, now >= idleAt + 1s));
             // A tap can arrive between two slices of the same quantum.
             const bool input = session.needsFirmwareService();
             if (input) serviceUntil = now + panelTail;

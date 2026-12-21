@@ -70,7 +70,8 @@ public:
     unsigned editorZoom = 100;
     std::atomic<bool> audition{false};
     std::atomic<float> gain{.75f};
-    std::atomic<unsigned> midiRecoveries{0};
+    std::atomic<unsigned> midiRecoveries{0}, lateBlocks{0}, sysexDeferrals{0}, mirrorLimitHits{0};
+    std::atomic<std::int64_t> maximumWaitUs{0};
 
 private:
     friend struct RestoreTestAccess;
@@ -118,12 +119,18 @@ private:
     void bootFromConfig(const juce::String&, unsigned, std::unique_ptr<u110::RomInspection> = {});
     std::atomic<bool> standaloneStarting{true};
     std::atomic<bool> hostRateSupported{true};
-    static constexpr int maxIdleSliceFrames = 32;
+    // Cap work already in flight when a suspended host resumes. Keep the
+    // 5 ms worker cadence unchanged so this does not add timer wake-ups.
+    static constexpr int maxIdleSliceFrames = 16;
     static int idleSliceSize(int hostFrames) noexcept;
     int idleSliceFrames = maxIdleSliceFrames;
     double hostRate = 48000;
     int auditionRemaining = -1;
     int sysexRemaining = 0;
+    bool waitingForSpace = false;
+    static int serviceFrames(int slice, bool longSuspension) noexcept {
+        return longSuspension ? slice * 2 : slice;
+    }
     // The firmware owner alone counts samples. Config only reads the gate.
     std::atomic<bool> settling{false};
     int quietFrames = 0;
