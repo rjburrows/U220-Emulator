@@ -55,7 +55,7 @@ Enable the global switches under **EDIT → Setup → Effect**. Check the patch�
 
 ## PCM cards
 
-Click or right-click a slot, or choose **Config → PCM cards**. Select **Insert PCM card** and choose a recognized 512 KiB image. Select the medium and tone under **EDIT → Timbre → Tone**. See [card setup and recovery](pcm-cards.md).
+Click or right-click a slot, or choose **Config → PCM cards**. Select **Insert PCM card** and choose a recognized raw image. For a missing assignment, choose **Locate saved PCM card...** instead. Select the medium and tone under **EDIT → Timbre → Tone**. See [card setup and recovery](pcm-cards.md).
 
 ## Moving sounds and saving your setup
 

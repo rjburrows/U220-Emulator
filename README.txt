@@ -52,7 +52,7 @@ Card changes leave the running firmware and current sound memory in place.
 DAW projects and Standalone sessions store both slots' paths and image
 fingerprints. Fresh instances have empty slots unless a default supplies cards. A missing or
 changed image shows as unavailable, and the other slot can still load. Use
-Insert PCM card to select the image again. Card dumps remain external.
+Locate saved PCM card to check a relocated image by its fingerprint. Card dumps remain external.
 
 Session memory
 
@@ -73,8 +73,11 @@ the AU and VST3 footer shows U220 Ready | Firmware and sound ROMs Running |
 Loaded Previous state. If the saved ROM location is missing, Config can
 relink it to a folder with the same verified firmware revision. Saving while
 a restore is pending or has failed retains the original saved sound. An
-explicit Cold boot discards the pending restore after blank memory boots successfully.
-Standalone saves its sound state on normal quit and
+explicit Config > Discard Unresolved State requires confirmation.
+After an interrupted SysEx transfer, restore or replay the complete sound.
+Check it before selecting Config > Allow Automatic Save. Reset input by
+itself does not resume automatic saves. See docs/state-compatibility.md.
+With resume enabled, Standalone normally saves on quit and
 adds the local save date and time when it restores the state on launch.
 Options > Load a saved state uses the selected filename in the same message.
 Patch names appear on the LCD.

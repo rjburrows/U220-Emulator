@@ -35,6 +35,7 @@ def git(*args):
 
 
 REVIEWED_IMAGES = {
+    "docs/images/u220-recovery.png": {"1d8f2d48acf4b2d9067fe765f32d3a0447280ed4d7baa2649033ed704865c297"},
     "plugin/AppIcon.png": {"71fe30c52bdaa2a7554f5044282966a9ae5612b371e9edb9e6ee9ddc9101a145"},
     PANEL: {
         PANEL_HASH,  # Original blank display in earlier commits.
@@ -52,7 +53,23 @@ REVIEWED_IMAGES = {
 }
 
 
+TOP.add("tests/compatibility/README.md")
+REVIEWED_FIXTURES = {
+    "tests/compatibility/bank100.txt": "790ed982f282afae52e11479966120d3e5bcf46f6ae4c1582fd16674f8df0705",
+    "tests/compatibility/bank101.txt": "c67955358e931a98e179d4e8e35d9b2723a34e62ee2cdd090e9a392df36f6519",
+    "tests/compatibility/bank102.txt": "c9a5822ecb32c7e4c70db9411117f36ce3889510f7fbdfcec1b8a7e2644d4fb4",
+    "tests/compatibility/default.txt": "9ba6244a42ec14ddcf41f9a2c019a6675b5c8dfeca0894bc076cb34054b3b9c7",
+    "tests/compatibility/empty.txt": "4373935a213045965d33e2d449af827863148633766e7ef1b43de48f4ce23e6d",
+    "tests/compatibility/filter.txt": "18facb53d54118a09eb69bac4d177eebe0d7df40c1e69e5c806aac6127d4a6ef",
+    "tests/compatibility/mac.txt": "8f91183e3591705c4e01835b01a6e08af1120a9d78297ea590be61fbf3b3df7d",
+    "tests/compatibility/manual.txt": "82f0aabfa72dfe81c0bfa95c6ff023ad447d684cbc0a5735ac544a1a8030934a",
+    "tests/compatibility/win.txt": "7eeba5e93fa4c11d31f8219b9fe9dfddcd5055cb07c1d0bb4d1f88ee5723d05c",
+}
+
+
 def inspect(name, data):
+    if name in REVIEWED_FIXTURES:
+        return [] if sha256(data).hexdigest() == REVIEWED_FIXTURES[name] else ["Changed state fixture"]
     if name in REVIEWED_IMAGES:
         return [] if sha256(data).hexdigest() in REVIEWED_IMAGES[name] else ["unreviewed image"]
     p = PurePosixPath(name)

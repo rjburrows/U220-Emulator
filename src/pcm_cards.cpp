@@ -69,6 +69,19 @@ static void reversePageAddress(Bytes& bytes) {
     }
 }
 
+// Preserve foreign absolute paths as references only. File I/O still requires
+// a native absolute path, even if a similarly named relative file exists.
+bool validSavedCardPath(const std::string& path) {
+    if (path.size() < 5 || path.size() > maxCardPathBytes || path.find('\0') != std::string::npos)
+        return false;
+    auto suffix = path.substr(path.size() - 4);
+    for (auto& c : suffix) c = char(std::tolower(static_cast<unsigned char>(c)));
+    if (suffix != ".bin" && suffix != ".rom") return false;
+    return path.front() == '/' ||
+           (std::isalpha(static_cast<unsigned char>(path[0])) && path[1] == ':' &&
+            (path[2] == '/' || path[2] == '\\')) || validPcmCardPath(path);
+}
+
 bool validPcmCardPath(const std::string& path) {
     if (path.empty() || path.size() > maxCardPathBytes || path.find('\0') != std::string::npos) return false;
     const auto file = pathFromUtf8(path);
@@ -132,6 +145,8 @@ CardImages prepareCards(PcmCardSlots& slots, CardImages images, std::optional<un
         slot.mounted = bool(images[i]);
         if (slot.path.empty() || slot.mounted) continue;
         try {
+            if (!validPcmCardPath(slot.path) && validSavedCardPath(slot.path))
+                throw std::runtime_error("Locate card on this computer");
             auto bytes = readPcmCard(slot);
             images[i] = decodeCard(slot.sha256, bytes);
         } catch (const std::runtime_error& error) {

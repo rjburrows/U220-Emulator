@@ -1,8 +1,30 @@
 # U-220 experimental preview checklist
 
-**0.0.42 · 18 December 2026**
+## Unreleased changes based on 0.0.44
 
-The 0.0.42 candidate includes updated documentation and packaging checks. Verify fresh installers, upgrades from 0.0.41 and DAW recall before publication.
+The public download remains 0.0.44. Local tests of the working tree do not certify a packaged release. See [recovery](state-compatibility.md) and [test procedures](testing.md).
+
+### Local validation of the working tree
+
+- All 21 CTest cases passed on Apple silicon with firmware 1.02 and private test media. All 17 Python checks passed for source review, benchmark controls, macOS preflight and packaging. The installer workflow was parsed locally. Neither hosted job ran.
+- Ten further consecutive soak runs passed. Together they covered 320 reloads, 320 SysEx requests, 640 card changes, 640 editor lifetimes and 80 additional instances.
+- The factory test passed P-38 effect decay, patch recall and discrete output routing. See the [68-case performance comparison](performance.md) for limitations and two follow-up cases.
+- The actual macOS AU and VST3 binaries from both published releases wrote test states in an isolated local host. The local builds read those states. Firmware readback retained a written P-01 name edit and the saved volume matched in all four cases. The AU test called the factory directly. No DAW project was loaded.
+- In a separate initialized-memory comparison, the first 28 KiB matched the original releases reopening their own saves. The last 4 KiB differed in places after the firmware ran. The ROM-free codec tests compare all 32 KiB before firmware execution. These checks do not establish identical audio.
+- AU, VST3 and Standalone contained both macOS architectures. Duplicate numbered metadata files were present in a reused local VST3 build directory. Clean validation copies without those extras passed strict ad hoc signature checks. Do not distribute that reused directory.
+
+### Required before publishing
+
+- [ ] Pick the release number, update all version references and review the exact source commit. Include the new test inputs and recovery screenshot in the source audit.
+- [ ] Build from a clean checkout. Run the two mandatory compatibility checks, the remaining public suite and the private ROM suite. Check checksums, architecture, bundle contents and signatures against the final downloads.
+- [ ] Test clean installation and in-place upgrade from 0.0.44 on macOS and Windows. Confirm the reported build revision and check for duplicate manual installations.
+- [ ] Test Logic Pro AU and a VST3 DAW on copies of real projects from 0.0.42 and 0.0.44 following [the upgrade matrix](testing.md#daw-upgrade-matrix). Record OS, host, format, source version, candidate commit and results.
+- [ ] Check Standalone resume, both startup choices, MIDI and IAC transfers, two missing cards, and separate Direct outputs. Document outstanding platform limitations.
+- [ ] Review the release notes, support links and licence notices. Obtain publication approval.
+
+### Earlier evidence
+
+The following results describe previous releases. They do not replace testing the candidate.
 
 ## Revised 0.0.42 candidate
 

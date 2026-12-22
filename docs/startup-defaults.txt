@@ -46,3 +46,9 @@ Existing mode-byte defaults remain readable. Saving or changing the startup
 mode writes a versioned file with SHA-256 covering the selection, metadata
 and sound data. Earlier builds cannot read this new format. Keep the original
 file if you intend to roll back. DAW project and session formats are unchanged.
+
+With automatic resume disabled, Standalone keeps the previous resume entry.
+An unresolved state or detected SysEx interruption pauses automatic saves.
+Use Config to relink the ROM folder. For interrupted SysEx, replay or restore
+the sound and check it before choosing Allow Automatic Save. Only confirm
+Discard Unresolved State if you intend to abandon the pending state.

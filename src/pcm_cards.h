@@ -50,6 +50,7 @@ inline bool mediaConflict(const PcmCardSlot& a, const PcmCardSlot& b) {
     return a.number && b.number && a.number != b.number && toneMedia(a.number) == toneMedia(b.number);
 }
 std::string_view pcmCardLibrary(unsigned number);
+bool validSavedCardPath(const std::string&);
 bool validPcmCardPath(const std::string&);
 u110::Bytes readPcmCard(PcmCardSlot&);
 CardImages prepareCards(PcmCardSlots&, CardImages = {}, std::optional<unsigned> changed = {});

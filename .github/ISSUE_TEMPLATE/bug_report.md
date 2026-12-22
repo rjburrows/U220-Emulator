@@ -26,4 +26,4 @@ What did you expect to hear or see? What happened instead? Include any error or 
 
 ## Optional diagnostics
 
-Use **Tools → Copy diagnostics** before restarting. Remove personal paths, names and device identifiers before pasting relevant lines. Text or synthetic examples are enough.
+Use **Tools → Copy diagnostics** before restarting. Review the text and remove any identifying information. For recall issues include the previous version, the State recovery and SysEx interruption lines, and whether you moved the ROMs or cards. Text or synthetic examples are enough.

@@ -57,7 +57,7 @@ public:
         CardOutcome outcome;
         std::string detail;
     };
-    std::uint64_t requestCard(unsigned slot, std::string path); // zero if declined
+    std::uint64_t requestCard(unsigned slot, std::string path, std::string expectedDigest = {}); // zero if declined
     CardResult cardResult(std::uint64_t requestId) const;
     bool updateCardSlots(std::uint64_t& revision, u220::PcmCardSlots&) const;
     bool snapshot(SoundSnapshot&) const;
@@ -111,6 +111,7 @@ private:
     std::optional<BootRequest> pendingRequest;
     struct CardRequest {
         unsigned slot;
+        bool relink;
         std::string path;
     };
     std::optional<CardRequest> pendingCardRequest;

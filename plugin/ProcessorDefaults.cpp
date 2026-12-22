@@ -52,7 +52,7 @@ juce::String Processor::changeDefault(DefaultAction action, unsigned rev, bool c
         return "Confirm replacing the user default.";
     {
         std::lock_guard<std::mutex> guard(mutex);
-        if (session.busy || session.fault || !session.loaded || hasUnresolvedRestore() ||
+        if (session.busy || session.fault || !session.loaded || recoveryLocked() ||
             transferBusy())
             return "Finish loading or transferring sound data first.";
         SoundSource source;

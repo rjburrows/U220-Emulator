@@ -13,6 +13,14 @@ Back up your sounds before receiving a dump. The firmware applies messages in se
 
 A file or capture can hold 128 KiB. Each frame is limited to 266 bytes including F0 and F7. Safe pacing allows 120 ms after Roland DT1 messages.
 
+### Recover an interrupted transfer
+
+Stop the sender. If the input reports an error, select **Reset input**. Reconnect the port if needed. Resetting clears the input queue but cannot reverse data already written by the firmware.
+
+Standalone pauses automatic saving after a detected interruption, including malformed input or cancellation of an active file. Replay the complete transfer from the beginning or load a known good state. Check the destination patches, timbres and rhythm setup. Once the transfer has settled, choose **Config → Allow Automatic Save** and confirm only if the sound is correct. The normal launch preference still applies. If unsure, quit without approval and reopen the previous session with resume enabled.
+
+The emulator cannot detect every missing message. A sender that stops between valid frames can look like a completed transfer. In a DAW, protect the original project and check the sound before saving. A warning about an incomplete outgoing capture is separate from incoming data.
+
 ### Save a firmware dump
 
 1. Save any earlier capture, then select **Clear capture**. Leave **SysEx MIDI Out** at **None** for file capture alone.

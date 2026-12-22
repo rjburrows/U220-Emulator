@@ -88,6 +88,7 @@ start-with-default
 # Only this reviewed, ROM-free application rendering belongs in the source tree.
 !docs/images/u220-panel.png
 !docs/images/u220-config.png
+!docs/images/u220-recovery.png
 !docs/images/u220-tools.png
 !docs/images/u220-sysex.png
 *.aupreset

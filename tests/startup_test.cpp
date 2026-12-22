@@ -216,7 +216,7 @@ void checkStartupPersistence(const char* romFolder) {
         fallback.setStateInformation(badState.getData(), int(badState.getSize()));
         awaitIdle(fallback);
         check(fallback.status().contains("Load failed:"), "second missing-ROM restore fails on the running instance");
-        fallback.initializeBlank();
+        fallback.initializeBlank(fallback.recoveryTicket());
         awaitBoot(fallback);
         juce::MemoryBlock afterColdBoot;
         fallback.getStateInformation(afterColdBoot);
@@ -237,7 +237,7 @@ void checkStartupPersistence(const char* romFolder) {
         };
         noDefault.setStateInformation(state.getData(), int(state.getSize()));
         waitForFailure();
-        noDefault.initializeBlank();
+        noDefault.initializeBlank(noDefault.recoveryTicket());
         waitForFailure();
         juce::MemoryBlock afterFailedColdBoot;
         noDefault.getStateInformation(afterFailedColdBoot);
@@ -273,6 +273,40 @@ void checkStartupPersistence(const char* romFolder) {
         check(oversized.getFile().replaceWithData(tooBig.getData(), tooBig.getSize()), "write oversized state");
         check(u220::loadStandaloneStateFile(restored, oversized.getFile()) &&
               restored.status().contains("State size is invalid"), "reject oversized standalone file");
+        juce::PropertySet properties;
+        check(restored.saveResume(properties), "healthy session can resume");
+        const auto original = properties.getValue("filterState");
+        const std::uint8_t broken[]{0xf0, 0x41};
+        check(!restored.sysexPorts.hostInput(broken, sizeof(broken)), "malformed input rejected");
+        const auto firstFault = restored.sysexPorts.interruption();
+        check(firstFault && !restored.saveResume(properties) && properties.getValue("filterState") == original,
+              "input failure preserves previous session");
+        restored.sysexPorts.resetInput();
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (restored.sysexPorts.interruption() == firstFault && std::chrono::steady_clock::now() < until) {
+            juce::Thread::sleep(5);
+            restored.sysexPorts.hostInput(broken, sizeof(broken));
+        }
+        check(!restored.sysexPorts.acknowledgeInterruption(firstFault), "stale consent rejected");
+        restored.sysexPorts.resetInput();
+        check(!restored.saveResume(properties) && properties.getValue("filterState") == original,
+              "reset alone cannot enable autosave");
+        check(restored.sysexPorts.acknowledgeInterruption(restored.sysexPorts.interruption()) &&
+              restored.saveResume(properties), "approved sound can resume");
+        properties.setValue("filterState", original);
+        juce::MemoryBlock before, after;
+        restored.getStateInformation(before);
+        auto unavailable = saved;
+        unavailable.folder = settingsFile.getNonexistentSibling().getFullPathName();
+        unavailable.gain = .13f;
+        const auto bytes = encodeSound(unavailable);
+        restored.restoreState(bytes.getData(), int(bytes.getSize()), "missing.state");
+        awaitIdle(restored);
+        restored.getStateInformation(after);
+        check(restored.recoveryTicket() && decode(after).gain == saved.gain &&
+              *decode(before).memory == *decode(after).memory, "failed manual load preserves live state");
+        check(!restored.saveResume(properties) && properties.getValue("filterState") == original,
+              "failed manual restore protects last good resume");
         restored.editorBeingDeleted(editor.get());
     }
     std::cout << "PASS: AU/VST3 fresh and restored editor footers, dated standalone resume and named state-file restore" << std::endl;

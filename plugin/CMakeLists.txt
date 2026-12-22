@@ -37,13 +37,29 @@ target_compile_features(U220Emulator PRIVATE cxx_std_20)
 target_compile_definitions(U220Emulator PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(U220Emulator PRIVATE u220_core juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
 if(BUILD_TESTING)
- add_executable(u220_shell_test ../tests/shell_test.cpp ../tests/audio_handoff_test.cpp
+ find_package(Python3 REQUIRED COMPONENTS Interpreter)
+ add_test(NAME u220_state_compatibility COMMAND u220_shell_test --compatibility
+          "${CMAKE_CURRENT_SOURCE_DIR}/../tests/compatibility")
+ set(identity_args "$<TARGET_FILE_DIR:U220Emulator_VST3>/../Resources/moduleinfo.json")
+ if(APPLE)
+  list(APPEND identity_args "$<TARGET_BUNDLE_DIR:U220Emulator_AU>/Contents/Info.plist")
+ endif()
+ add_test(NAME u220_plugin_identity COMMAND Python3::Interpreter
+          "${CMAKE_CURRENT_SOURCE_DIR}/../tests/plugin_identity.py" ${identity_args})
+ set_tests_properties(u220_plugin_identity u220_state_compatibility PROPERTIES LABELS compatibility)
+ add_executable(u220_shell_test ../tests/shell_test.cpp ../tests/release_benchmark.cpp ../tests/state_compatibility.cpp ../tests/audio_handoff_test.cpp
   ../tests/startup_test.cpp ../tests/editor_test.cpp ../tests/state_codec_test.cpp
   ../tests/factory_host_test.cpp ../tests/native_sysex_test.cpp ../tests/user_default_test.cpp)
  target_compile_features(u220_shell_test PRIVATE cxx_std_20)
  target_link_libraries(u220_shell_test PRIVATE U220Emulator u220_core juce::juce_audio_utils)
  add_test(NAME u220_shell COMMAND u220_shell_test)
  if(U220_TEST_ROM_DIR)
+  if(EXISTS "${U220_TEST_ROM_DIR}/roland_u220_waverom4_(sn-u110-08).bin" AND
+     EXISTS "${U220_TEST_ROM_DIR}/roland_u220_waverom5_(sn-u110-09).bin")
+   add_test(NAME u220_card_relink COMMAND u220_shell_test --cards "${U220_TEST_ROM_DIR}")
+   add_test(NAME u220_session_soak COMMAND u220_shell_test --session-soak "${U220_TEST_ROM_DIR}")
+   set_tests_properties(u220_card_relink u220_session_soak PROPERTIES LABELS rom TIMEOUT 600)
+  endif()
   add_test(NAME u220_startup_recovery COMMAND u220_shell_test --startup "${U220_TEST_ROM_DIR}")
   add_test(NAME u220_user_defaults COMMAND u220_shell_test --user-defaults "${U220_TEST_ROM_DIR}")
   add_test(NAME u220_idle_handoff COMMAND u220_shell_test --idle-service "${U220_TEST_ROM_DIR}")

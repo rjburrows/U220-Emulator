@@ -13,6 +13,7 @@ class SourceAudit(unittest.TestCase):
     def test_inputs(self):
         self.assertFalse(inspect("src/valid.cpp", b"int value = 7;"))
         for name, data in [
+            ("tests/compatibility/manual.txt", b"replacement"),
             ("docs/bank.SyX", b"hidden"),
             ("src/sample.cpp", bytes(10)),
             ("docs/notes.md", b"x" * 4096),

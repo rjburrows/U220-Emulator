@@ -16,11 +16,14 @@ public:
     const u220::PcmCardSlot& cardSlot(unsigned slot) const { return displayedCards[slot]; }
     static juce::String cardNumber(unsigned number);
     static juce::String cardDescription(const u220::PcmCardSlot&);
+    juce::String supportReport();
     bool isChoosing() const noexcept { return choosing; }
 
 private:
-    void chooseCard(unsigned slot);
-    void changeCard(unsigned slot, const juce::File&);
+    void refreshCardRows(bool loading);
+    bool cardRowsLoading = false;
+    void chooseCard(unsigned slot, std::string expectedDigest = {});
+    void changeCard(unsigned slot, const juce::File&, std::string expectedDigest = {});
     static void place(juce::Component&, juce::Component&, const char*, juce::Rectangle<int>);
     static void heading(juce::Label&, const juce::String&);
     void bindLabels();
@@ -47,6 +50,8 @@ private:
     bool choosing = false;
     juce::Label firmwareLabel, romHeading, powerHeading, portHeading, toolsHeading, paths, powerHelp, sysexHelp, portStatus,
         diagnostics, zoomLabel;
+    juce::TextButton acceptSound{"Allow Automatic Save"};
+    juce::TextButton discardState{"Discard Unresolved State"};
     juce::TextButton chooseFolder{"ROM folder..."}, cold{"Cold boot"}, warm{"Warm boot"};
     juce::TextButton refresh{"Refresh ports"}, resetInput{"Reset input"}, copyDiagnostics{"Copy diagnostics"};
     juce::TextButton loadSysex{"Load .syx"}, saveSysex{"Save .syx"}, clearCapture{"Clear capture"};
@@ -78,6 +83,7 @@ private:
     juce::TextButton saveDefault{"Save Current State as Default"}, restoreDefault{"Restore User Default"},
         clearDefault{"Clear Default"};
     juce::ComboBox startupMode, standaloneMode;
+    juce::String safeDiagnostics;
     unsigned diagnosticRevision = UINT_MAX;
     u220::startup::DefaultInfo diagnosticDefault;
     double nextDefaultCheck = 0;

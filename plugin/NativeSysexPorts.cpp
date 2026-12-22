@@ -11,6 +11,7 @@ NativeSysexPorts::~NativeSysexPorts() = default;
 void NativeSysexPorts::configure(const juce::String& input, const juce::String& output) {
     {
         std::lock_guard<std::mutex> lock(impl->mutex);
+        if (!impl->transferState.active.load() && inputInFlight()) ++impl->interruptions;
         impl->wantedIn = input;
         // Selection takes precedence even while the worker opens or reconnects the port.
         impl->directSelected.store(input.isNotEmpty(), std::memory_order_release);
@@ -33,9 +34,21 @@ bool NativeSysexPorts::directInputSelected() const noexcept {
     return impl->directSelected.load(std::memory_order_acquire);
 }
 
-void NativeSysexPorts::resetInput() {
+std::uint64_t NativeSysexPorts::interruption() const noexcept {
+    const auto current = impl->interruptions.load();
+    return current == impl->acknowledged.load() ? 0 : current;
+}
+
+bool NativeSysexPorts::acknowledgeInterruption(std::uint64_t ticket) noexcept {
+    if (!ticket || inputInFlight() || interruption() != ticket) return false;
+    auto old = impl->acknowledged.load();
+    return old < ticket && impl->acknowledged.compare_exchange_strong(old, ticket);
+}
+
+void NativeSysexPorts::resetInput(bool stillSettling) {
     {
         std::lock_guard<std::mutex> lock(impl->mutex);
+        if (stillSettling || inputInFlight()) ++impl->interruptions;
         impl->resetting = true;
         if (impl->transferState.active.exchange(0)) impl->fileStatus = "SysEx file cancelled by Reset input.";
         impl->accepting.store(false);
@@ -66,6 +79,7 @@ NativeSysexPorts::View NativeSysexPorts::view() const {
 
 void NativeSysexPorts::audioGeneration(std::uint64_t value) noexcept {
     if (impl->generation.load(std::memory_order_relaxed) == value) return;
+    if (inputInFlight()) ++impl->interruptions;
     impl->generation.store(value, std::memory_order_release);
     impl->epoch.fetch_add(1, std::memory_order_acq_rel);
     impl->inputEpoch.fetch_add(1, std::memory_order_acq_rel);
@@ -149,6 +163,7 @@ void NativeSysexPorts::finishInput(const Packet& packet, bool accepted) noexcept
         if (!accepted) impl->rejectInput(PortFault::firmwareRejected);
         return;
     }
+    if (!accepted && impl->transferState.active.load() == packet.epoch) ++impl->interruptions;
     if (impl->transferState.finish(packet.epoch, accepted, packet.last)) impl->wake.notify();
 }
 

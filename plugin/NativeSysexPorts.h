@@ -36,7 +36,9 @@ public:
     ~NativeSysexPorts();
     void configure(const juce::String& input, const juce::String& output);
     bool directInputSelected() const noexcept;
-    void resetInput();
+    void resetInput(bool stillSettling = false);
+    std::uint64_t interruption() const noexcept;
+    bool acknowledgeInterruption(std::uint64_t ticket) noexcept;
     void setSafePacing(bool) noexcept;
     bool safePacing() const noexcept;
     View view() const;

@@ -106,6 +106,7 @@ void NativeSysexPorts::Impl::run() noexcept {
             if (stopping) return;
             epoch.fetch_add(1);
             inputEpoch.fetch_add(1);
+            ++interruptions;
             inputFault.store(PortFault::worker);
             outputFault.store(PortFault::worker);
             replayWaiting.store(false);

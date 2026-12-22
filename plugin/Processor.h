@@ -41,7 +41,10 @@ public:
     void setStateInformation(const void*, int) override;
     void restoreState(const void*, int, const juce::String& fileName);
     void selectFirmware(const juce::String& path, unsigned revision);
-    void initializeBlank();
+    void initializeBlank(std::uint64_t confirmedRecovery = 0);
+    std::uint64_t recoveryTicket();
+    bool discardUnresolved(std::uint64_t confirmedTicket);
+    bool saveResume(juce::PropertySet&);
     enum class DefaultAction { save, enable, disable, restore, clear };
     u220::startup::DefaultInfo defaultInfo(unsigned rev) const;
     juce::String changeDefault(DefaultAction, unsigned rev, bool confirmed = false,
@@ -115,6 +118,11 @@ private:
         std::uint64_t discardOnColdBoot = 0;
     };
     std::optional<PendingRestore> pendingRestore;
+    // An engaged empty block marks invalid input outside the retention limit.
+    std::optional<juce::MemoryBlock> rejectedState;
+    std::uint64_t restoreSequence = 0;
+    void saveStateLocked(juce::MemoryBlock&);
+    bool recoveryLocked() const noexcept { return rejectedState.has_value() || hasUnresolvedRestore(); }
     bool hasUnresolvedRestore() const noexcept; // Under mutex.
     void bootFromConfig(const juce::String&, unsigned, std::unique_ptr<u110::RomInspection> = {});
     std::atomic<bool> standaloneStarting{true};

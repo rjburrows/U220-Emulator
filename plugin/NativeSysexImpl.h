@@ -90,6 +90,8 @@ struct NativeSysexPorts::Impl final : MidiSysexReceiver {
     WorkerSignal wake;
     View state;
     std::atomic<bool> directSelected{false};
+    // Monotonic tickets prevent an old confirmation from accepting a later fault.
+    std::atomic<std::uint64_t> interruptions{0}, acknowledged{0};
     std::atomic<std::uint64_t> submitted{0};
     juce::String wantedIn, wantedOut;
     std::uint64_t configuration = 0;

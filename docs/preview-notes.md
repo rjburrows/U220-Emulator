@@ -2,7 +2,11 @@
 
 **Experimental test build** for personal exploration and demonstration. Back up important banks and test existing projects on copies.
 
-## What changed
+## Local changes awaiting release
+
+The next build protects unresolved sessions, pauses Standalone automatic saving after detected SysEx interruptions and supports locating missing cards on another computer. **Tools → Copy diagnostics** excludes local paths. See [upgrade and recovery instructions](state-compatibility.md). These changes are not in the published 0.0.44 downloads.
+
+## What changed in the published build
 
 - Empty sound names and the editing cursor render more clearly. Patch and timbre Write and Exchange confirmations identify the outgoing sound.
 - The macOS standalone uses native window controls. Find **Options** in the macOS menu bar.

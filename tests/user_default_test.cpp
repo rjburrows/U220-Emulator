@@ -204,9 +204,6 @@ void testUserDefaults(const char* folder) {
             "confirmation required");
     for (auto host : {Host::wrapperType_AudioUnit, Host::wrapperType_VST3, Host::wrapperType_Standalone}) {
         auto p = create(box, host);
-        awaitBoot(*p);
-        require(p->gain == .46f && patch(*p) == "P-05" && p->status().contains("Loaded User Default"),
-                "shared startup patch and gain: " + patch(*p) + " " + p->status());
         std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditorAndMakeActive());
         dynamic_cast<juce::Button*>(editor->findChildWithID("menu.config"))->onClick();
         auto* config = editor->findChildWithID("settings.dialog")->findChildWithID("settings.page.0");
@@ -215,6 +212,13 @@ void testUserDefaults(const char* folder) {
                 config->findChildWithID("default.restore") && config->findChildWithID("default.mode") &&
                 (bool(config->findChildWithID("default.standalone")) == (host == Host::wrapperType_Standalone)),
             "Config controls follow wrapper");
+        awaitBoot(*p);
+        require(p->gain == .46f && patch(*p) == "P-05" && p->status().contains("Loaded User Default"),
+                "shared startup patch and gain: " + patch(*p) + " " + p->status());
+        for (const auto* id : {"config.card.1", "config.card.2"}) {
+            auto* row = dynamic_cast<juce::Button*>(config->findChildWithID(id));
+            require(row && row->isVisible() && row->isEnabled(), "first Config shows both slot menus");
+        }
         auto* selector = dynamic_cast<juce::ComboBox*>(config->findChildWithID("rom.firmware"));
         auto* label = dynamic_cast<juce::Label*>(config->findChildWithID("rom.firmwareLabel"));
         require(selector && label, "Config has firmware controls");
@@ -227,6 +231,11 @@ void testUserDefaults(const char* folder) {
                     ? !selector->isVisible() && label->getText() == "Firmware 1.02"
                     : selector->isVisible() && label->getText() == "Firmware"),
                 "Config labels one installed revision and offers a selector for multiple revisions");
+        for (const auto* id : {"config.card.1", "config.card.2"}) {
+            auto* row = dynamic_cast<juce::Button*>(config->findChildWithID(id));
+            require(row->getButtonText().contains("Empty") && row->isEnabled(),
+                    "first Config shows empty slots after startup without reopening");
+        }
         if (auto* launch = config->findChildWithID("default.standalone"))
             require(launch->getX() == config->findChildWithID("default.mode")->getX() &&
                     launch->getY() > config->findChildWithID("default.restore")->getBottom(),
@@ -243,6 +252,10 @@ void testUserDefaults(const char* folder) {
     standalone->setStateInformation(project.getData(), int(project.getSize()));
     awaitBoot(*standalone);
     require(standalone->gain == .46f, "ignore automatic resume when disabled");
+    juce::PropertySet previous;
+    previous.setValue("filterState", project.toBase64Encoding());
+    require(!standalone->saveResume(previous) && previous.getValue("filterState") == project.toBase64Encoding(),
+            "disabled resume leaves the previous session intact");
     standalone->restoreState(project.getData(), int(project.getSize()), "manual.state");
     awaitBoot(*standalone);
     require(standalone->gain == .29f && standalone->status().contains("manual.state"), "explicit load wins");

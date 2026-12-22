@@ -372,6 +372,23 @@ void checkCardSession(Processor& processor, const char* romFolder) {
  check(restored.session.loaded && !restoredSlots[0].mounted && restoredSlots[0].number == 8 &&
        restoredSlots[1].mounted && restored.status().contains("PCM slot 1 unavailable (File missing)"),
        "restore keeps the available card and identifies the missing card");
+ const auto digest = restoredSlots[0].sha256;
+ check(!restored.session.requestCard(0, first.getFullPathName().toStdString(), "stale"),
+       "stale locate dialog rejected");
+ const auto relink = [&](const juce::File& file) {
+  auto ticket = restored.session.requestCard(0, file.getFullPathName().toStdString(), digest);
+  check(ticket != 0, "queue identity-checked relink");
+  wait(restored);
+  restored.processBlock(audio, midi);
+  return restored.session.cardResult(ticket).outcome;
+ };
+ check(relink(second) == NativeSession::CardOutcome::failed &&
+       cards(restored)[0].path == saved.cards[0].path, "wrong media leaves reference untouched");
+ check(relink(alias.getFile()) == NativeSession::CardOutcome::succeeded &&
+       cards(restored)[0].mounted && cards(restored)[0].sha256 == digest, "renamed card relinks by digest");
+ restored.getStateInformation(state);
+ check(decodeSound(state.getData(), int(state.getSize()), saved, error) &&
+       saved.cards[0].path == alias.getFile().getFullPathName().toStdString(), "relinked path persists");
  restored.warmBoot();
  wait(restored);
  restored.processBlock(audio, midi);
@@ -421,6 +438,23 @@ void checkSessionSoak(const char* folder) {
         else unit.setStateInformation(saved.getData(), int(saved.getSize()));
         finish();
         check(unit.session.audioGeneration() != old, "soak adopts replacement engine");
+        // A synthetic read request exercises the firmware without writing a bank.
+        const std::uint8_t request[]{0xf0,0x41,0x10,0x2b,0x11,0,0,0,0,0,0x10,0x70,0xf7};
+        const auto submitted = unit.sysexPorts.view().submitted;
+        check(unit.sysexPorts.hostInput(request, sizeof(request)), "soak SysEx ingress");
+        for (int i = 0; i < 500 && unit.transferBusy(); ++i) unit.processBlock(audio, midi);
+        check(!unit.transferBusy() && unit.sysexPorts.view().submitted == submitted + 1 &&
+              !unit.sysexPorts.interruption(), "soak firmware submission and settling");
+        if (cycle % 4 == 0) {
+            auto fresh = std::make_unique<Processor>();
+            fresh->prepareToPlay(48000, 256);
+            fresh->setStateInformation(saved.getData(), int(saved.getSize()));
+            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+            while (fresh->session.busy && std::chrono::steady_clock::now() < until) juce::Thread::sleep(5);
+            fresh->processBlock(audio, midi);
+            check(fresh->session.loaded && !fresh->session.fault && !fresh->recoveryTicket(),
+                  "fresh processor restores independently");
+        }
         for (const bool insert : {true, false}) {
             const auto ticket = unit.session.requestCard(cycle % 2, insert ? card.getFullPathName().toStdString()
                                                                          : std::string{});
@@ -443,13 +477,19 @@ void checkSessionSoak(const char* folder) {
         }
        #endif
     }
-    std::cout << "PASS: 32 reloads and restores, 64 card operations and editor lifetimes\n";
+    std::cout << "PASS: 32 reloads, 32 SysEx requests, 8 new instances, 64 card operations and editor lifetimes\n";
 }
 
 #if JUCE_MAC
 void checkHostedClick();
 #endif
+void checkRecoveryControls(const char*);
+void testStateCompatibility(const char*);
+void runReleaseBenchmark(const char*, const char*);
 int main(int argc,char**argv){try{check(runStateCodecTests()==0,"state codec tests");juce::ScopedJuceInitialiser_GUI gui;
+ if(argc==4 && std::string_view(argv[1])=="--release-benchmark"){runReleaseBenchmark(argv[2],argv[3]);return 0;}
+ if(argc==3 && std::string_view(argv[1])=="--recovery-preview"){checkRecoveryControls(argv[2]);return 0;}
+ if(argc==3 && std::string_view(argv[1])=="--compatibility"){testStateCompatibility(argv[2]);return 0;}
 #if JUCE_MAC
  if(argc==2 && std::string_view(argv[1])=="--hosted-click"){checkHostedClick();return 0;}
 #endif
@@ -472,6 +512,17 @@ int main(int argc,char**argv){try{check(runStateCodecTests()==0,"state codec tes
  }
  if(argc==3 && std::string_view(argv[1])=="--panel-tap"){checkPausedPanelTap(argv[2]);return 0;}
  if(argc==3 && std::string_view(argv[1])=="--idle-service"){checkIdleService(argv[2]);return 0;}
+ if(argc==3 && std::string_view(argv[1])=="--cards"){
+  auto processor = std::make_unique<Processor>();
+  processor->prepareToPlay(48000,256);
+  processor->selectFirmware(juce::String::fromUTF8(argv[2]),2);
+  for (int i=0; i<4000 && processor->session.busy; ++i) juce::Thread::sleep(5);
+  juce::AudioBuffer<float> audio(2,256);
+  juce::MidiBuffer midi;
+  processor->processBlock(audio,midi);
+  checkCardSession(*processor, argv[2]);
+  return 0;
+ }
  if(argc==3 && std::string_view(argv[1])=="--session-soak"){checkSessionSoak(argv[2]);return 0;}
  if(argc==3 && std::string_view(argv[1])=="--startup"){checkStartupPersistence(argv[2]);return 0;}
  if(argc==3 && std::string_view(argv[1])=="--timing-matrix"){measureIdleHandoff(argv[2],true);return 0;}
@@ -602,16 +653,16 @@ int main(int argc,char**argv){try{check(runStateCodecTests()==0,"state codec tes
   }
   juce::MemoryBlock savedProject;p->getStateInformation(savedProject);SavedSound saved;juce::String error;check(decodeSound(savedProject.getData(),int(savedProject.getSize()),saved,error) && saved.memory,"host saves sound SRAM");check(std::abs(saved.gain-.42f)<.000001f,"host saves master trim");
   {u220::Engine verify(u220::prepareRoms(argv[2]),saved.memory.get());check(verify.bootRetained() && verify.view().lcd.row(0).find("Bcoust Piano")!=std::string::npos,"actual editor rename retained in project RAM");}
-  std::unique_ptr<juce::AudioProcessor> restored(new Processor);restored->prepareToPlay(48000,256);restored->setStateInformation(savedProject.getData(),int(savedProject.getSize()));
+  std::unique_ptr<Processor> restored(new Processor);restored->prepareToPlay(48000,256);restored->setStateInformation(savedProject.getData(),int(savedProject.getSize()));
   peak=0;const auto readyEnd=std::chrono::steady_clock::now()+std::chrono::seconds(60);
   for(unsigned i=0;std::chrono::steady_clock::now()<readyEnd && peak<.01;++i){if(i%100==0)midi.addEvent(juce::MidiMessage::noteOn(1,60,juce::uint8(100)),73);restored->processBlock(b,midi);peak=std::max(peak,double(b.getMagnitude(0,256)));std::this_thread::sleep_for(std::chrono::milliseconds(2));}check(peak>.01,"new instance restores and plays native sound");
   for(unsigned i=0;i<128;++i)midi.addEvent(juce::MidiMessage::noteOff(1,60),0);restored->processBlock(b,midi);for(unsigned i=0;i<1900;++i)restored->processBlock(b,midi);
   juce::MemoryBlock restoredProject;restored->getStateInformation(restoredProject);SavedSound after;check(decodeSound(restoredProject.getData(),int(restoredProject.getSize()),after,error) && after.memory,"restored processor exposes sound RAM");check(after.folder==saved.folder && after.revision==saved.revision && after.gain==saved.gain,"restored source/revision/trim match");
   {u220::Engine verify(u220::prepareRoms(argv[2]),after.memory.get());check(verify.bootRetained() && verify.view().lcd.row(0).find("Bcoust Piano")!=std::string::npos,"fresh processor preserves edited patch through firmware");}
-  auto corrupt=juce::AudioProcessor::getXmlFromBinary(savedProject.getData(),int(savedProject.getSize()));check(bool(corrupt),"saved project XML still parses");corrupt->setAttribute("ramSha256",juce::String::repeatedString("0",64));juce::MemoryBlock bad;juce::AudioProcessor::copyXmlToBinary(*corrupt,bad);restored->setStateInformation(bad.getData(),int(bad.getSize()));restored->getStateInformation(restoredProject);check(decodeSound(restoredProject.getData(),int(restoredProject.getSize()),after,error) && after.memory && after.gain==saved.gain,"corrupt restore keeps working sound state");
+  auto corrupt=juce::AudioProcessor::getXmlFromBinary(savedProject.getData(),int(savedProject.getSize()));check(bool(corrupt),"saved project XML still parses");corrupt->setAttribute("ramSha256",juce::String::repeatedString("0",64));juce::MemoryBlock bad;juce::AudioProcessor::copyXmlToBinary(*corrupt,bad);restored->setStateInformation(bad.getData(),int(bad.getSize()));restored->getStateInformation(restoredProject);check(restoredProject==bad && restored->gain==saved.gain,"retain corrupt host bytes without changing live gain");
   SavedSound invalidBoot=saved;invalidBoot.memory=std::make_shared<u220::BatteryImage>();invalidBoot.gain=.01f;auto invalidState=encodeSound(invalidBoot);restored->setStateInformation(invalidState.getData(),int(invalidState.getSize()));
   const auto rejectedEnd=std::chrono::steady_clock::now()+std::chrono::seconds(3);while(std::chrono::steady_clock::now()<rejectedEnd){restored->processBlock(b,midi);std::this_thread::sleep_for(std::chrono::milliseconds(2));}
-  restored->getStateInformation(restoredProject);check(decodeSound(restoredProject.getData(),int(restoredProject.getSize()),after,error) && after.memory && after.gain==saved.gain,"failed native restore retains source memory and gain");
+  restored->getStateInformation(restoredProject);check(restoredProject==invalidState && restored->gain==saved.gain,"failed native restore retains input bytes and playable gain");
   midi.addEvent(juce::MidiMessage::noteOn(1,67,juce::uint8(100)),0);peak=0;for(unsigned i=0;i<100;++i){restored->processBlock(b,midi);peak=std::max(peak,double(b.getMagnitude(0,256)));}check(peak>.01,"failed native restore retains playable engine");midi.addEvent(juce::MidiMessage::noteOff(1,67),0);restored->processBlock(b,midi);for(unsigned i=0;i<1900;++i)restored->processBlock(b,midi);
   allocations=0;countAllocations=true;for(unsigned i=0;i<50;++i)restored->processBlock(b,midi);countAllocations=false;check(allocations==0,"RAM publication remains allocation-free");
   checkPanelChords(*restored);

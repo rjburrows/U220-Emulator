@@ -70,6 +70,10 @@ std::future<juce::String> Processor::exportSysex(juce::File file, bool allowInco
 
 juce::String Processor::status() {
     auto result = juce::String(session.status());
+    if (wrapperType == wrapperType_Standalone && sysexPorts.interruption())
+        result += " | SysEx interrupted. Automatic save paused. Review in Config.";
+    if (!session.busy && recoveryTicket())
+        result += " | Unresolved state. Open Config to relink or discard.";
     if (!hostRateSupported.load()) result += " | Host sample rate unsupported. Set the host to 8–192 kHz.";
     return result;
 }

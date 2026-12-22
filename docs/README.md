@@ -18,7 +18,9 @@ New to the emulator? Start with [installation and ROM requirements](installation
 - [Recording separate outputs](host-multi-output.md)
 - [MIDI, SysEx, Logic Pro and patch editors](midi-and-sysex.md)
 - [PCM cards and supported libraries](pcm-cards.md#insert-or-remove-a-card)
+- [CPU and memory measurements](performance.md)
 - [Startup defaults and session recall](startup-defaults.md)
+- [Reopening older projects, locating cards and recovering an interrupted transfer](state-compatibility.md)
 
 ## Support
 

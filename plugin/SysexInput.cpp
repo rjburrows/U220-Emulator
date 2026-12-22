@@ -4,7 +4,10 @@ using namespace u220::ports;
 
 void NativeSysexPorts::Impl::rejectInput(PortFault fault) noexcept {
     auto clear = PortFault::none;
-    if (inputFault.compare_exchange_strong(clear, fault, std::memory_order_acq_rel)) wake.notify();
+    if (inputFault.compare_exchange_strong(clear, fault, std::memory_order_acq_rel)) {
+        ++interruptions;
+        wake.notify();
+    }
 }
 
 void NativeSysexPorts::Impl::receiveSysex(const std::uint8_t* bytes, std::size_t size) noexcept {

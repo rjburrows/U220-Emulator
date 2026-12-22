@@ -31,6 +31,7 @@ jobs:
         shell: bash
         run: |
           python -B tests/source_audit.py
+          python -B tests/benchmark_report.py
           if [[ "$RUNNER_OS" == macOS ]]; then python -B tests/macos_preview.py; fi
           python -B tests/packaging_test.py
           python -B tools/audit_source.py
@@ -51,8 +52,12 @@ jobs:
           -DU220_STATIC_MSVC_RUNTIME=ON
       - name: Build
         run: cmake --build build/release --config Release --parallel 3
-      - name: Public C++ and Python tests (no ROMs)
-        run: ctest --test-dir build/release -C Release --output-on-failure
+      - name: Published state compatibility
+        run: ctest --test-dir build/release -C Release --output-on-failure --no-tests=error -R '^u220_state_compatibility$'
+      - name: Built plug-in identity
+        run: ctest --test-dir build/release -C Release --output-on-failure --no-tests=error -R '^u220_plugin_identity$'
+      - name: Remaining public C++ and Python tests (no ROMs)
+        run: ctest --test-dir build/release -C Release --output-on-failure --no-tests=error -E '^u220_(state_compatibility|plugin_identity)$'
       - name: Locate Windows installer compiler
         if: runner.os == 'Windows'
         shell: pwsh

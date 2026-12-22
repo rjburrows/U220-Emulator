@@ -44,7 +44,7 @@ Use **Config → Zoom** to scale the editor from 75% to 250%. See [panel shortcu
 - **Patches and parts.** Select patches with **VALUE ▲ / ▼**. The control channel is normally 16. Each part has its own receive channel. [Play multiple parts and rhythm](docs/user-guide.md#six-parts-in-one-daw-instance)
 - **Separate outputs.** Select the multi-output AU or enable the VST3 output buses. Use Mix, Direct 1 and Direct 2 as three stereo pairs. Disabled direct buses fold into Mix. [Output routing](docs/host-multi-output.md)
 - **PCM cards.** Extract ZIPs first. All 19 supported libraries accept standard and reversed-page dumps. Right-click a slot or use **Config → PCM cards**. Choose a medium and tone in **EDIT → Timbre → Tone**. Keep the image files available for project recall. [Card setup](docs/pcm-cards.md)
-- **Startup and recall.** Standalone normally resumes your last session. Choose **On launch: Use startup default** to start with the same bank as new plug-in instances. Each firmware revision has its own default. [Startup guide](docs/startup-defaults.md)
+- **Startup and recall.** Standalone normally resumes your last session. Choose **On launch: Use startup default** to start with the same bank as new plug-in instances. Each firmware revision has its own default. [Startup guide](docs/startup-defaults.md) · [Saved-state compatibility and recovery](docs/state-compatibility.md)
 
 ## Logic Pro and SysEx
 

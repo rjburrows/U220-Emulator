@@ -1,5 +1,11 @@
 # Release history
 
+## Unreleased
+
+- Preserves recoverable state through failed loads and detected transfer interruptions.
+- Adds checksum-verified card location across computers and a privacy-filtered diagnostic report.
+- Tests historical states and plug-in identities before packaging.
+
 ## 0.0.44 experimental test build
 
 Includes changes from the local 0.0.43 build. Updates patch and timbre editing, native macOS standalone controls, idle processing, MIDI buffering and diagnostics. See the [preview notes](preview-notes.md).

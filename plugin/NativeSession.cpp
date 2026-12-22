@@ -67,14 +67,17 @@ std::uint64_t NativeSession::request(BootRequest request) {
     return ticket;
 }
 
-std::uint64_t NativeSession::requestCard(unsigned slot, std::string path) {
+std::uint64_t NativeSession::requestCard(unsigned slot, std::string path, std::string expectedDigest) {
     if (slot >= u220::pcmCardSlotCount) return 0;
     std::uint64_t requestId;
     {
         std::lock_guard<std::mutex> lock(mutex);
         if (!loaded || busy || fault || (path.empty() && cardSlots[slot].path.empty())) return 0;
+        const bool relink = !expectedDigest.empty();
+        if (relink && (path.empty() || cardSlots[slot].mounted || cardSlots[slot].sha256 != expectedDigest))
+            return 0;
         setMessageLocked(path.empty() ? "Removing PCM card..." : "Checking card...");
-        pendingCardRequest = CardRequest{slot, std::move(path)};
+        pendingCardRequest = CardRequest{slot, relink, std::move(path)};
         requestId = ++cardRequestId;
         latestCardResult = {CardOutcome::pending, {}};
         busy.store(true);

@@ -11,6 +11,8 @@ Config groups ROMs, power and zoom on the left, the two PCM slots in the middle 
 3. Write the timbres and patch you want to keep. Select your starting patch and volume.
 4. Choose **Config → Save Current State as Default**. Confirm any replacement. Try a fresh instance with the same firmware and look for **Loaded User Default**.
 
+When automatic resume is disabled, quitting leaves the earlier resume entry intact. Use **Options → Save current state** to keep a separate copy. When moving between computers, see [state recovery](state-compatibility.md).
+
 ## Startup priority
 
 | Operation | Result |
@@ -37,6 +39,6 @@ Quit the app and host before copying the settings folder, including **Defaults**
 
 ## Recovery and shared defaults
 
-An invalid default can leave you on initialized memory with a warning. Check the firmware revision and recover a known good copy before saving another default. If a project cannot load, keep the original, restore access to its ROMs and reopen a copy. Cold boot can discard pending recovery data.
+An invalid default can leave you on initialized memory with a warning. Check the firmware revision and recover a known good copy before saving another default. If a project cannot load, keep the original, restore access to its ROMs and reopen a copy. Cold boot is disabled while recovery is pending. Use **Config → Discard Unresolved State** only if you are ready to abandon recovery.
 
 [Detailed startup and recovery behavior](startup-defaults.txt) · [Troubleshooting](troubleshooting.md)

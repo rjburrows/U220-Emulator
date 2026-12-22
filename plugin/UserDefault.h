@@ -59,9 +59,11 @@ public:
         }
         if (*data > 1) return reject("Invalid startup selection");
         juce::String error;
-        if (!decodeSound(data + 1, int(size - 1), sound, error)) return reject(error);
-        if (!sound.memory || sound.savedAtMs <= 0) return reject("Missing sound memory or timestamp");
-        if (sound.revision != revision) return reject("Default firmware mismatch");
+        SavedSound candidate;
+        if (!decodeSound(data + 1, int(size - 1), candidate, error)) return reject(error);
+        if (!candidate.memory || candidate.savedAtMs <= 0) return reject("Missing sound memory or timestamp");
+        if (candidate.revision != revision) return reject("Default firmware mismatch");
+        sound = std::move(candidate);
         info.valid = true;
         info.enabled = *data == 1;
         info.savedAt = sound.savedAtMs;

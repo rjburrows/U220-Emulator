@@ -67,62 +67,91 @@ void EditorSettings::CardMenuButton::paintButton(juce::Graphics& graphics, bool 
                             1);
 }
 
+namespace {
+// The worker can finish before the first render or idle block adopts the engine.
+bool cardsStarting(const NativeSession& session, bool busy) {
+    return !session.loaded && (busy || session.needsFirmwareService());
+}
+} // namespace
+
 bool EditorSettings::updateCards() {
     if (!processor.session.updateCardSlots(displayedCardRevision, displayedCards)) return false;
+    refreshCardRows(cardsStarting(processor.session, processor.session.busy));
+    return true;
+}
+
+// Loading can finish without a change in the slot assignments.
+void EditorSettings::refreshCardRows(bool loading) {
+    cardRowsLoading = loading;
     for (unsigned slot = 0; slot < displayedCards.size(); ++slot) {
         const auto& card = displayedCards[slot];
-        const auto description = "Slot " + juce::String(slot + 1) + "   " + cardDescription(card);
+        const auto description = "Slot " + juce::String(slot + 1) + "   " +
+                                 (loading ? juce::String("Loading...") : cardDescription(card));
         cardButtons[slot].setButtonText(description);
-        cardButtons[slot].setTooltip(card.path.empty() ? description
+        cardButtons[slot].setTooltip(loading || card.path.empty() ? description
                                                        : description + "\n" + juce::String(card.path));
     }
-    return true;
 }
 
 void EditorSettings::showCardMenu(unsigned slot, juce::Component& target) {
     if (choosing) return;
     const auto& card = displayedCards[slot];
-    const bool ready = processor.session.loaded && !processor.session.busy && !processor.session.fault;
+    const bool busy = processor.session.busy;
+    const bool loaded = processor.session.loaded;
+    const bool fault = processor.session.fault;
+    const bool loading = cardsStarting(processor.session, busy);
+    const bool ready = loaded && !busy && !fault;
     juce::PopupMenu menu;
-    menu.addSectionHeader("Slot " + juce::String(slot + 1) + "   " + cardDescription(card));
-    menu.addItem(1, "Insert PCM card", ready);
+    menu.addSectionHeader("Slot " + juce::String(slot + 1) + "   " +
+                          (loading ? juce::String("Loading...") : cardDescription(card)));
+    if (!ready)
+        menu.addItem(4, busy || loading ? "Wait for loading to finish" : fault ? "Restart firmware in Config"
+                                                                   : "Choose a ROM folder in Config", false);
+    const auto missing = !card.mounted && !card.sha256.empty();
+    if (missing) menu.addItem(3, "Locate saved PCM card...", ready);
+    menu.addItem(1, missing ? "Replace PCM card" : "Insert PCM card", ready);
     if (!card.path.empty()) menu.addItem(2, "Remove PCM card", ready);
     juce::Component::SafePointer<EditorSettings> safe(this);
     const auto options = juce::PopupMenu::Options().withTargetComponent(target).withParentComponent(
         isVisible() ? this : getParentComponent());
-    menu.showMenuAsync(options, [safe, slot](int action) {
+    menu.showMenuAsync(options, [safe, slot, digest = card.sha256](int action) {
         if (!safe) return;
+        if (action == 3) safe->chooseCard(slot, digest);
         if (action == 1) safe->chooseCard(slot);
         if (action == 2) safe->changeCard(slot, {});
     });
 }
 
-void EditorSettings::chooseCard(unsigned slot) {
+void EditorSettings::chooseCard(unsigned slot, std::string expectedDigest) {
     if (choosing || processor.session.busy || !processor.session.loaded || processor.session.fault) return;
     choosing = true;
     onRefresh();
     const auto& path = displayedCards[slot].path;
-    const auto start = path.empty() ? juce::File(processor.configuredRoms().first)
-                                    : juce::File(juce::String(path)).getParentDirectory();
+    const auto folder = processor.configuredRoms().first;
+    const auto start = expectedDigest.empty() && u220::validPcmCardPath(path)
+        ? juce::File(juce::String(path)).getParentDirectory()
+        : (juce::File::isAbsolutePath(folder) ? juce::File(folder) : juce::File{});
     chooser = std::make_unique<juce::FileChooser>("Insert PCM card into slot " + juce::String(slot + 1), start,
                                                   "*.bin;*.rom;*.BIN;*.ROM");
     juce::Component::SafePointer<EditorSettings> safe(this);
     chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                         [safe, slot](const juce::FileChooser& dialog) {
+                         [safe, slot, expectedDigest](const juce::FileChooser& dialog) {
                              if (!safe) return;
                              safe->choosing = false;
                              const auto file = dialog.getResult();
                              if (file != juce::File{})
-                                 safe->changeCard(slot, file);
+                                 safe->changeCard(slot, file, expectedDigest);
                              else
                                  safe->onRefresh();
                          });
 }
 
-void EditorSettings::changeCard(unsigned slot, const juce::File& file) {
+void EditorSettings::changeCard(unsigned slot, const juce::File& file, std::string expectedDigest) {
     const bool inserting = file != juce::File{};
-    cardOperation =
-        processor.session.requestCard(slot, inserting ? file.getFullPathName().toStdString() : std::string{});
+    cardOperation = processor.session.requestCard(slot, inserting ? file.getFullPathName().toStdString()
+                                                                  : std::string{}, expectedDigest);
+    if (!cardOperation && !expectedDigest.empty())
+        processor.session.reportError("Card selection changed. Reopen the slot menu and try again.");
     cardCheckUntil = cardOperation && inserting ? juce::Time::getMillisecondCounterHiRes() + 360 : 0;
     cardErrorUntil = 0;
     onRefresh();
@@ -159,6 +188,7 @@ void EditorSettings::bindConfig() {
         place(configPage, button, id.toRawUTF8(), {358, 26 + int(slot) * 44, 334, 34});
         button.onClick = [this, slot] { showCardMenu(slot, cardButtons[slot]); };
     }
+    refreshCardRows(cardsStarting(processor.session, processor.session.busy));
     place(configPage, romHeading, nullptr, {0, 0, 338, 20});
     place(configPage, chooseFolder, "rom.choose", {0, 26, 338, 32});
     place(configPage, paths, "rom.active", {0, 70, 338, 30});
@@ -171,6 +201,43 @@ void EditorSettings::bindConfig() {
     place(configPage, powerHelp, nullptr, {0, 226, 338, 42});
     place(configPage, zoomLabel, nullptr, {0, 278, 64, 32});
     place(configPage, zoom, "view.zoom", {72, 278, 170, 32});
+    place(configPage, discardState, "config.discardState", {358, 134, 334, 32});
+    place(configPage, acceptSound, "config.allowResume", {358, 178, 334, 32});
+    acceptSound.setVisible(false);
+    acceptSound.onClick = [this] {
+        const auto ticket = processor.sysexPorts.interruption();
+        if (!ticket || choosing || processor.transferBusy()) return;
+        choosing = true;
+        juce::Component::SafePointer<EditorSettings> safe(this);
+        juce::AlertWindow::showOkCancelBox(
+            juce::MessageBoxIconType::WarningIcon, "Allow automatic save?",
+            "A SysEx transfer was interrupted. Replay or restore the complete sound first. "
+            "Allow the current sound to replace the previous session on exit?", "Allow", "Cancel", this,
+            juce::ModalCallbackFunction::create([safe, ticket](int result) {
+                if (!safe) return;
+                safe->choosing = false;
+                if (result && !safe->processor.transferBusy())
+                    safe->processor.sysexPorts.acknowledgeInterruption(ticket);
+                safe->onRefresh();
+            }));
+    };
+    discardState.setVisible(false);
+    discardState.onClick = [this] {
+        const auto ticket = processor.recoveryTicket();
+        if (!ticket || choosing) return;
+        choosing = true;
+        juce::Component::SafePointer<EditorSettings> safe(this);
+        juce::AlertWindow::showOkCancelBox(
+            juce::MessageBoxIconType::WarningIcon, "Discard unresolved state?",
+            "Future saves will use the current sound instead of the recovered data. "
+            "Keep a backup first. This cannot be undone.", "Discard", "Cancel", this,
+            juce::ModalCallbackFunction::create([safe, ticket](int result) {
+                if (!safe) return;
+                safe->choosing = false;
+                if (result) safe->processor.discardUnresolved(ticket);
+                safe->onRefresh();
+            }));
+    };
     bindDefaults();
     firmware.setTooltip("Load an available firmware revision from this folder.");
     firmware.onChange = [this] {
@@ -233,7 +300,7 @@ void EditorSettings::bindSysEx() {
     refresh.onClick = [this] { refreshPorts(); };
     resetInput.onClick = [this] {
         sysexFileStatus.clear();
-        processor.sysexPorts.resetInput();
+        processor.sysexPorts.resetInput(processor.transferBusy());
     };
     input.onChange = [this] { selectPorts(); };
     output.onChange = [this] { selectPorts(); };
@@ -264,14 +331,19 @@ void EditorSettings::bindTools() {
     place(toolsPage, toolsHeading, nullptr, {0, 0, 692, 20});
     place(toolsPage, diagnostics, "tools.diagnostics", {0, 22, 692, 256});
     place(toolsPage, copyDiagnostics, "tools.copyDiagnostics", {0, 282, 210, 32});
-    copyDiagnostics.onClick = [this] {
-        updateDiagnostics(processor.session.loaded, processor.session.fault);
-        SoundSource source;
-        const bool hasSource = processor.session.soundSource(source);
-        const auto paths = romPathStatus(processor.configuredRoms().first, hasSource ? &source : nullptr);
-        juce::SystemClipboard::copyTextToClipboard(diagnostics.getText() + "\n" + paths + "\n" +
-                                                   processor.status());
-    };
+    copyDiagnostics.setTooltip("Copy technical details without file paths, port names or raw error messages.");
+    copyDiagnostics.onClick = [this] { juce::SystemClipboard::copyTextToClipboard(supportReport()); };
+}
+
+juce::String EditorSettings::supportReport() {
+    updateCards();
+    updateDiagnostics(processor.session.loaded, processor.session.fault);
+    const auto ports = processor.sysexPorts.view();
+    return safeDiagnostics + "\nState recovery: " + (processor.recoveryTicket() ? "pending" : "clear") +
+           " | SysEx interruption: " + (processor.sysexPorts.interruption() ? "detected" : "none") +
+           "\nDirect input: " + (ports.inputOpen ? "open" : ports.inputError ? "error" : "closed") +
+           " | Safe pacing: " + (processor.sysexPorts.safePacing() ? "on" : "off") +
+           " | Capture incomplete: " + (ports.captureIncomplete ? "yes" : "no");
 }
 
 void EditorSettings::updateSettings(bool loaded, bool busy, bool fault, const juce::String& status) {
@@ -303,7 +375,14 @@ void EditorSettings::updateConfig(bool busy) {
     }
     chooseFolder.setEnabled(!choosing && !busy);
     firmware.setEnabled(chooseFolder.isEnabled() && firmware.getNumItems() > 0);
-    cold.setEnabled(!choosing && !busy && hasMemory);
+    const bool unresolved = processor.recoveryTicket() != 0;
+    acceptSound.setVisible(processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone &&
+                           processor.sysexPorts.interruption() != 0);
+    acceptSound.setEnabled(acceptSound.isVisible() && !busy && !choosing && !unresolved && !processor.transferBusy() &&
+                           !processor.sysexPorts.view().inputError);
+    discardState.setVisible(unresolved);
+    discardState.setEnabled(!busy && !choosing);
+    cold.setEnabled(!choosing && !busy && hasMemory && !unresolved);
     warm.setEnabled(cold.isEnabled());
     const auto current = hasMemory ? source.revision : revision;
     const auto now = juce::Time::getMillisecondCounterHiRes();
@@ -318,8 +397,10 @@ void EditorSettings::updateConfig(bool busy) {
     saveDefault.setEnabled(canChange);
     restoreDefault.setEnabled(canChange && defaultState.valid);
     clearDefault.setEnabled(!choosing && !busy && defaultState.exists);
-    for (auto& button : cardButtons)
-        button.setEnabled(!choosing && !busy && processor.session.loaded && !processor.session.fault);
+    const bool loading = cardsStarting(processor.session, busy);
+    if (cardRowsLoading != loading) refreshCardRows(loading);
+    // Match the front-panel slots. The menu explains unavailable actions.
+    for (auto& button : cardButtons) button.setEnabled(!choosing);
 }
 
 void EditorSettings::updateSysex(bool loaded, bool busy, bool fault, const juce::String& status) {
@@ -424,7 +505,7 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
         if (!card.path.empty())
             cardInfo += "\nSlot " + juce::String(i + 1) + ": " + cardNumber(card.number) + " | " + card.layout();
     }
-    diagnostics.setText(
+    safeDiagnostics =
         "U-220 Emulator " JucePlugin_VersionString " | Build " U220_BUILD_REVISION "\nHost: " +
             hostName + " | " + os + " (" + architecture + ")" +
             "\nSample rate: " + rate + " | Maximum block: " + block +
@@ -433,7 +514,7 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
             (state.firmware >= 0 ? " | " + juce::String(u220::firmwareVersion(state.firmware))
                                  : juce::String{}) +
             "\nAudio fault: " + (state.fault ? "Yes" : "No") +
-            " | MIDI overload recoveries: " + juce::String(state.recoveries) + faultDetail +
+            " | MIDI overload recoveries: " + juce::String(state.recoveries) +
             "\nOver-budget callbacks: " + juce::String(state.late) +
             " | Peak lock wait: " + juce::String(juce::int64(state.waitUs)) + " us" +
             "\nSysEx deferrals: " + juce::String(state.deferred) +
@@ -448,8 +529,8 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
             (state.transferring ? " (processing)" : "") +
             " | Sent to MIDI Out: " + juce::String(juce::int64(state.sent)) +
             "\nFile packets queued: " + juce::String(juce::int64(state.filePackets)) +
-            "\nFirmware capture: " + juce::String(juce::int64(state.captureBytes)) + " bytes" + cardInfo,
-        juce::dontSendNotification);
+            "\nFirmware capture: " + juce::String(juce::int64(state.captureBytes)) + " bytes" + cardInfo;
+    diagnostics.setText(safeDiagnostics + faultDetail, juce::dontSendNotification);
 }
 
 void EditorSettings::refreshPorts() {

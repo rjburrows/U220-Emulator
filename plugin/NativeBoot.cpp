@@ -202,7 +202,7 @@ void NativeSession::run() {
         if (cardRequest) {
             try {
                 const auto slot = cardRequest->slot;
-                slots[slot] = {};
+                if (!cardRequest->relink) slots[slot] = {};
                 slots[slot].path = std::move(cardRequest->path);
                 auto images = u220::prepareCards(slots, state.activeImages, slot);
                 auto update = std::make_unique<CardUpdate>(

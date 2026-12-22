@@ -2,11 +2,22 @@
 
 The two slots accept optional PCM card images. The internal wave images for libraries 08 and 09 remain required even with both slots empty.
 
+Both slot menus are available as soon as Config opens. During startup, **Loading...** changes to the card name or **Empty** automatically. If you opened a slot menu during loading, reopen that menu once the instrument is ready to insert or remove a card.
+
 ## Image formats
 
 Use a raw `.bin` or `.rom` file. Roland cards are 512 KiB. Only the identified 128 KiB Musitronics Akkordeon dump is accepted at the smaller size. Extract ZIP archives first. The loader checks the standard layout first, then tries reversing address bits A8 through A15 within each 64 KiB bank. It accepts only recognized card images. Conversion happens in memory and leaves the original file unchanged.
 
 **Tools → Diagnostics** shows the detected layout for each assigned slot. Both layouts give the same card fingerprint, so inserting another copy in a different slot counts as a duplicate. Keep the selected file at its original location for session recall.
+
+## Move a card or change computers
+
+Projects store the location, library number and checksum of each card. Keep your own copies of the images. A path from the other platform can be retained even when the file is unavailable.
+
+1. Open a copy of the project. If necessary, use **Config → ROM folder** to locate the same firmware and sound ROMs.
+2. Click the missing slot in **Config**, or open its front-panel menu. Choose **Locate saved PCM card...** and select the local .bin or .rom file. A renamed image or another supported layout of the same card is fine.
+3. A mismatch leaves the existing reference intact. Choose **Replace PCM card** only if you intend to substitute another library. Repeat for the second slot if needed.
+4. Check the sounds and save the copy to keep the new locations. Older builds may reject paths from another operating system. Relink every missing card before moving back to one of those builds.
 
 ## Supported libraries
 

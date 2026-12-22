@@ -1,4 +1,5 @@
 #include "../plugin/Processor.h"
+#include "../plugin/EditorSettings.h"
 #include "../plugin/StandaloneStateFile.h"
 #include "../plugin/PanelLayout.h"
 #include "../src/catalog.h"
@@ -71,10 +72,23 @@ void checkSettings(juce::AudioProcessor& processor) {
  check(config && sysex && tools && config->isVisible() && editor->getHeight()==590, "Config opens the settings overlay");
  check(button(*config, "rom.choose")->isEnabled() && !button(*config, "power.warm")->isEnabled(),
        "ROM folder is selectable before the first boot");
+ auto* firstOpen = dynamic_cast<EditorSettings*>(overlay);
+ check(firstOpen, "first Config overlay");
+ firstOpen->updateSettings(false, true, false, "Loading");
  for (unsigned slot = 1; slot <= 2; ++slot) {
   const auto index = juce::String(slot);
   check(editor->findChildWithID("panel.card." + index) && config->findChildWithID("config.card." + index),
         "both card slots are available from the panel and Config");
+  auto* row = button(*config, ("config.card." + index).toRawUTF8());
+  check(row->isVisible() && row->isEnabled() && row->getButtonText().startsWith("Slot " + index),
+        "slot navigation remains available during first boot");
+  check(row->getButtonText().contains("Loading"), "first boot explains pending card state");
+ }
+ firstOpen->updateSettings(false, false, false, "Choose ROMs");
+ for (unsigned slot = 1; slot <= 2; ++slot) {
+  auto id = "config.card." + juce::String(slot);
+  check(button(*config, id.toRawUTF8())->getButtonText().contains("Empty"),
+        "loading clears without a card revision change");
  }
  check(!editor->findChildWithID("panel.card.3") && !config->findChildWithID("config.card.3"),
        "U-220 exposes exactly two slots");
@@ -113,6 +127,15 @@ void checkSettings(juce::AudioProcessor& processor) {
        diagnostics->getText().contains("File packets queued: 0") &&
        diagnostics->getText().contains("Firmware capture: 0 bytes") &&
        button(*tools, "tools.copyDiagnostics")->isEnabled(), "Tools shows diagnostic details and Copy diagnostics");
+ auto& unit = static_cast<Processor&>(processor);
+ unit.session.reportError("Private Session /synthetic/private-folder/secret.rom");
+ auto* settings = dynamic_cast<EditorSettings*>(overlay);
+ check(settings != nullptr, "settings overlay type");
+ const auto report = settings->supportReport();
+ check(report.contains("Safe pacing:") && report.contains("State recovery:") &&
+       report.contains("Host buses:") && !report.contains("Private Session") &&
+       !report.contains("private-folder") && !report.contains("secret.rom"),
+       "support report excludes session and file details");
  check(processor.getBus(false,2)->enable(true), "enable Direct 2 for diagnostics");
  button(*overlay, "settings.close")->onClick();
  button(*editor, "menu.tools")->onClick();

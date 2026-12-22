@@ -9,7 +9,33 @@
 
 namespace {
 constexpr auto stateTag = "U220Prototype";
-constexpr int currentSchema = 3;
+// Independent of the product version. Omitted fields keep the original
+// folder-only defaults, even if the new-instance defaults change.
+struct StateFormat { bool ram, cards; };
+constexpr StateFormat formats[]{{false, false}, {true, false}, {true, true}};
+constexpr unsigned legacyRevision = 2;
+constexpr double legacyGain = .75;
+
+// JUCE numeric accessors accept a valid prefix followed by garbage.
+bool validNumber(const juce::String& value) {
+    if (value.isEmpty() || value.length() > 64) return false;
+    auto ptr = value.toRawUTF8();
+    const auto digits = [&] {
+        const auto start = ptr;
+        while (*ptr >= '0' && *ptr <= '9') ++ptr;
+        return ptr != start;
+    };
+    if (*ptr == '-' || *ptr == '+') ++ptr;
+    bool any = digits();
+    if (*ptr == '.') { ++ptr; any = digits() || any; }
+    if (!any) return false;
+    if (*ptr == 'e' || *ptr == 'E') {
+        ++ptr;
+        if (*ptr == '-' || *ptr == '+') ++ptr;
+        if (!digits()) return false;
+    }
+    return *ptr == 0;
+}
 constexpr int maxFolderBytes = 1023;
 constexpr auto ramBytes = std::tuple_size<u220::BatteryImage>::value;
 constexpr auto encodedRamChars = 4 * ((ramBytes + 2) / 3);
@@ -52,12 +78,15 @@ bool readCards(const juce::XmlElement& xml, u220::PcmCardSlots& cards) {
         card.sha256 = child->getStringAttribute("sha256").toStdString();
         const auto number = child->getStringAttribute("number");
         card.number = unsigned(number.getIntValue());
-        if (!u220::validPcmCardPath(card.path) || u220::pcmCardLibrary(card.number).empty() ||
+        if (!u220::validSavedCardPath(card.path) || u220::pcmCardLibrary(card.number).empty() ||
             number != juce::String(card.number) || card.sha256.size() != 64 ||
             card.sha256.find_first_not_of("0123456789abcdef") != std::string::npos)
             return false;
     }
-    return true;
+    // prepareCards cannot mount conflicting assignments. Never let its
+    // fallback silently erase a saved slot when a project is reopened.
+    return !u220::mediaConflict(cards[0], cards[1]) &&
+           (cards[0].sha256.empty() || cards[0].sha256 != cards[1].sha256);
 }
 
 juce::String digest(const u220::BatteryImage& memory) {
@@ -69,7 +98,7 @@ juce::MemoryBlock encodeSound(const SavedSound& sound) {
     juce::XmlElement xml(stateTag);
     const bool hasCards = std::any_of(sound.cards.begin(), sound.cards.end(),
                                       [](const auto& slot) { return !slot.path.empty(); });
-    xml.setAttribute("schema", hasCards ? currentSchema : 2);
+    xml.setAttribute("schema", hasCards ? 3 : 2);
     xml.setAttribute("folder", sound.folder);
     xml.setAttribute("revision", int(sound.revision));
     xml.setAttribute("gain", double(sound.gain));
@@ -107,7 +136,13 @@ bool decodeSound(const void* data, int count, SavedSound& result, juce::String& 
     // JUCE uses an eight-byte binary header. Valid snapshots have a root,
     // at most two card elements and no DTD. Limit nesting before XML parsing.
     if (count <= 8) return reject("State header is incomplete");
-    const std::string_view body(static_cast<const char*>(data) + 8, std::size_t(count - 8));
+    const auto* bytes = static_cast<const char*>(data);
+    const auto length = juce::ByteOrder::littleEndianInt(bytes + 4);
+    if (std::memcmp(bytes, "VC2!", 4) != 0 || length == 0 || length != unsigned(count - 9) ||
+        bytes[count - 1] != 0 || std::memchr(bytes + 8, 0, length) ||
+        !juce::CharPointer_UTF8::isValidString(bytes + 8, int(length)))
+        return reject("Invalid state length or encoding");
+    const std::string_view body(bytes + 8, length);
     if (body.find("<!") != std::string_view::npos || std::count(body.begin(), body.end(), '<') > 7)
         return reject("Unexpected state markup");
     const auto xml = juce::AudioProcessor::getXmlFromBinary(data, count);
@@ -120,9 +155,14 @@ bool decodeSound(const void* data, int count, SavedSound& result, juce::String& 
             return reject("Invalid numeric state field");
     }
     const int schema = xml->getIntAttribute("schema", 1);
-    const int revision = xml->getIntAttribute("revision", 2);
-    const double gain = xml->getDoubleAttribute("gain", .75);
-    if (schema < 1 || schema > currentSchema || revision < 0 || std::size_t(revision) >= u220::firmwareCatalog().size() ||
+    if (schema < 1 || std::size_t(schema) > std::size(formats))
+        return reject("Unsupported state schema. Check the emulator version.");
+    const auto format = formats[schema - 1];
+    const int revision = xml->getIntAttribute("revision", legacyRevision);
+    if (xml->hasAttribute("gain") && !validNumber(xml->getStringAttribute("gain")))
+        return reject("Invalid volume");
+    const double gain = xml->getDoubleAttribute("gain", legacyGain);
+    if (revision < 0 || std::size_t(revision) >= u220::firmwareCatalog().size() ||
         !std::isfinite(gain) || gain < 0 || gain > 1)
         return reject("Unsupported state version or settings");
 
@@ -131,16 +171,19 @@ bool decodeSound(const void* data, int count, SavedSound& result, juce::String& 
     candidate.revision = unsigned(revision);
     candidate.gain = float(gain);
     const auto stamp = xml->getStringAttribute("savedAtMs");
-    const auto millis = stamp.getLargeIntValue();
-    if (stamp.length() <= 15 && stamp.containsOnly("0123456789") && millis > 0) candidate.savedAtMs = millis;
+    if (xml->hasAttribute("savedAtMs")) {
+        if (stamp.isEmpty() || stamp.length() > 15 || !stamp.containsOnly("0123456789"))
+            return reject("Invalid save timestamp");
+        candidate.savedAtMs = stamp.getLargeIntValue();
+    }
     if (candidate.folder.getNumBytesAsUTF8() > maxFolderBytes) return reject("ROM location is too long");
 
-    if (schema < 3 ? xml->getNumChildElements() != 0 : !readCards(*xml, candidate.cards))
+    if (!format.cards ? xml->getNumChildElements() != 0 : !readCards(*xml, candidate.cards))
         return reject("PCM card assignments are invalid");
 
     const bool hasRam = xml->hasAttribute("ram");
     const bool hasHash = xml->hasAttribute("ramSha256");
-    if (schema == 1 && (hasRam || hasHash)) return reject("Legacy state cannot contain sound RAM");
+    if (!format.ram && (hasRam || hasHash)) return reject("Legacy state cannot contain sound RAM");
     if (hasRam) {
         const auto encoded = xml->getStringAttribute("ram");
         if (xml->getIntAttribute("ramBytes", 0) != int(ramBytes) || encoded.length() != encodedRamChars)
@@ -157,6 +200,8 @@ bool decodeSound(const void* data, int count, SavedSound& result, juce::String& 
         if (!juce::Base64::convertFromBase64(decoded, encoded) || decoded.getPosition() != ramBytes)
             return reject("Sound RAM encoding is invalid");
 
+        if (juce::Base64::toBase64(memory->data(), memory->size()) != encoded)
+            return reject("Noncanonical RAM encoding");
         if (hash != digest(*memory)) return reject("Sound RAM hash mismatch");
         candidate.memory = std::move(memory);
     } else if (xml->hasAttribute("ramBytes") || hasHash || xml->hasAttribute("firmwareSha256")) {

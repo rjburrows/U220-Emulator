@@ -90,3 +90,32 @@ The paused-panel test checks display updates, rejected short MIDI messages and a
 ### Session soak
 
 Run `u220_shell_test --session-soak "$ROM_FOLDER"` with 1.02 and the standard SN-U110-08 wave image filename. This optional test keeps one processor alive for 32 restores or firmware reloads, alternating slots through 64 card operations and editor lifetimes. On macOS it reports resident memory every eight cycles and fails if growth after warm-up exceeds 64 MiB. It detects large retained allocations. A passing run cannot rule out small leaks.
+
+## DAW upgrade matrix
+
+Use disposable copies on a test machine. Never save over an original project during these checks. Record each source version separately.
+
+| Host | 0.0.42 → candidate | 0.0.44 → candidate |
+|---|---|---|
+| Logic Pro on macOS, AU | Pending | Pending |
+| macOS VST3 DAW | Pending | Pending |
+| Windows x64 VST3 DAW | Pending | Pending |
+
+1. In the earlier build, create two tracks with different patches, a written edit and different volumes. Assign cards to both slots, enable Direct 1 on one track and Direct 2 on the other, and record the routing and MIDI channels.
+2. Close the host, upgrade all installed formats together and reopen a duplicate project. Verify instance identity, patch and timbre names, card numbers, volume and per-output audio. Test MIDI while stopped and playing. Close and reopen the editor.
+3. Save under a new name, quit, reopen and compare again. Repeat with the media folder moved. Save a copy while unresolved, restore the matching firmware and locate the cards by checksum. Try an incorrect image before the correct one.
+4. On a separate copy test a live transfer through one input route, an interrupted transfer and a successful replay. Check the sound before saving. Separately verify that a cancelled Standalone file transfer leaves its previous resume intact.
+5. Test restoring a Standalone file on the other OS when available. Confirm relocated paths persist on the next save. Host-specific project and routing formats are separate from instrument data.
+
+## Repeatable performance and stability checks
+
+The optional `u220_card_relink` and `u220_session_soak` tests register when the two standard wave 4 and wave 5 images are present under `U220_TEST_ROM_DIR`. The soak also submits 32 firmware SysEx requests and opens eight independent processors. Run longer checks with `ctest --test-dir build/juce -R '^u220_session_soak$' --repeat until-fail:10 --no-tests=error --output-on-failure`.
+
+Use the same release compiler flags, machine, JUCE revision, firmware 1.02 and [single-bank test input](factory-and-performance.txt) for each comparison. Add the identical benchmark harness to a disposable historical checkout when it predates the harness. Run sequentially on an idle machine. Alternate order, repeat at least three times and keep raw reports outside the source tree.
+
+```sh
+"$TEST_BINARY" --release-benchmark "$ROM_FOLDER" "$FACTORY_SYX" > "$REPORT"
+python3 -B tools/compare_benchmark.py --before old1.csv old2.csv old3.csv --after new1.csv new2.csv new3.csv
+```
+
+The comparison requires 68 matching cases and checks block counts and audio peaks. It flags CPU increases above 10%, resident growth above 8 MiB or new late blocks for investigation. These are review thresholds, not real-time guarantees. CPU time sums threads on macOS. MSVC clock measures elapsed time, and resident bytes are reported only on macOS. An editor exists during the editor case without a real window compositor. Run `--factory-102` with the same two inputs for separate P-38 feedback, flanger and short-delay decay tests.

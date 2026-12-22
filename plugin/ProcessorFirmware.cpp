@@ -6,6 +6,7 @@ void Processor::bootFromConfig(const juce::String& path, unsigned rev,
                                std::unique_ptr<u110::RomInspection> inspection) {
     if (hasUnresolvedRestore() && pendingRestore->sound.revision == rev) {
         auto& restore = *pendingRestore;
+        ++restoreSequence;
         restore.discardOnColdBoot = 0;
         restore.generation = submitBoot({.reason = BootReason::relink,
                                          .folder = path.toStdString(),
@@ -52,9 +53,13 @@ std::uint64_t Processor::submitBoot(NativeSession::BootRequest request) {
     return session.request(std::move(request));
 }
 
-void Processor::initializeBlank() {
+void Processor::initializeBlank(std::uint64_t confirmedRecovery) {
     SoundSource source;
     std::lock_guard<std::mutex> lock(mutex);
+    if (rejectedState || (hasUnresolvedRestore() && confirmedRecovery != restoreSequence)) {
+        session.reportError("Resolve or discard the saved state in Config before cold boot.");
+        return;
+    }
     const bool haveSource = session.soundSource(source);
     if (!haveSource && folder.isEmpty()) return;
     const auto ticket = submitBoot({BootReason::cold,

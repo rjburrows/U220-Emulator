@@ -36,7 +36,7 @@ For transport dropouts, try a larger buffer, then compare a single instance with
 
 Open **Tools** and check **Build**. It identifies the source commit for Git builds. A source archive without Git metadata displays **unversioned**. The host name is detected automatically and may be unknown in a remote plug-in host. The maximum block size is the value supplied by the host during preparation. Individual audio blocks can be smaller.
 
-Paste the diagnostics into a text editor and **remove names, local paths and private project details** before sharing. Include the version, firmware revision, operating system, processor, host, plug-in format, output layout, sample rate, buffer size and steps that reproduce the problem. Mention the LCD message and whether reopening the editor helped.
+The updated **Copy diagnostics** report omits file paths, raw error messages, session names and MIDI port names. It includes recovery and transfer flags. Review the text before sharing, especially when using an older build. Include the version, firmware revision, operating system, processor, host, plug-in format, output layout, sample rate, buffer size and steps that reproduce the problem. Mention the LCD message and whether reopening the editor helped.
 
 Follow [Contributing](../CONTRIBUTING.md) for ordinary reports and [Security](../SECURITY.md) for sensitive issues. Keep ROMs, dumps, saved memory and personal projects private.
 

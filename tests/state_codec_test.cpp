@@ -30,6 +30,12 @@ int runStateCodecTests() {
             check(!decodeSound(bytes.getData(), int(bytes.getSize()), decoded, error), why);
             check(decoded.memory == before, "reject leaves destination unchanged");
         };
+        for (auto name : {"gain", "savedAtMs"}) {
+            auto xml = *original;
+            xml.setAttribute(name, "1oops");
+            rejects(xml, "reject malformed gain or timestamp");
+        }
+        check(!decodeSound(raw.getData(), int(raw.getSize()) - 1, decoded, error), "reject truncated frame");
         for (auto name : {"schema", "revision", "ramBytes"}) {
             auto xml = *original;
             xml.setAttribute(name, xml.getStringAttribute(name) + "x");
@@ -105,6 +111,8 @@ int runStateCodecTests() {
         auto repeated = std::make_unique<juce::XmlElement>(*cards->getFirstChildElement());
         cards->addChildElement(repeated.release());
         rejects(*cards, "reject two assignments for the same slot");
+        cards->getChildElement(1)->setAttribute("slot", 1);
+        rejects(*cards, "duplicate card digest cannot silently drop a slot");
         cards->removeChildElement(cards->getChildElement(1), true);
         cards->getFirstChildElement()->setAttribute("slot", 3);
         rejects(*cards, "reject third slot");

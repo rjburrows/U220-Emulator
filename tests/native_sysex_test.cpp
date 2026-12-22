@@ -323,7 +323,10 @@ void runNativeSysexTest(const char* romFolder, const char* factoryCapture) {
         "report malformed direct input with the recovery reason");
     backend->receive(request);
     check(!ports.popInput(discarded), "reject direct packets while input is stopped");
+    const auto faultTicket = ports.interruption();
+    check(faultTicket != 0, "direct input fault protects resume");
     ports.resetInput();
+    check(ports.interruption() != 0, "reset is not confirmation");
     waitFor(
         [&] {
             const auto v = ports.view();
@@ -432,6 +435,7 @@ void runNativeSysexTest(const char* romFolder, const char* factoryCapture) {
         NativeSysexPorts::Packet oldPacket, newPacket;
         waitFor([&] { return replayPorts.popInput(oldPacket); }, "hold one replay packet in flight");
         replayPorts.resetInput();
+        check(replayPorts.interruption() != 0, "cancelled file protects resume");
         juce::TemporaryFile replacement(".syx");
         check(replacement.getFile().replaceWithData(request.data(), request.size()),
               "write the replacement replay");
