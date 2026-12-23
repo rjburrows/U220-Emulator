@@ -1,6 +1,6 @@
 # U-220 local performance comparison
 
-These measurements compare the published 0.0.44 source (7c7867c) with the unreleased working tree on the same Apple silicon Mac. Both were universal Release builds using JUCE 8.0.15 and firmware 1.02. The historical checkout used the same test harness. This is a sequential processor benchmark, not a Logic Pro track limit.
+These measurements compare the published 0.0.44 source (7c7867c) with the development build preceding 0.0.44 Revision 2 on the same Apple silicon Mac. Both were universal Release builds using JUCE 8.0.15 and firmware 1.02. The historical checkout used the same test harness. This is a sequential processor benchmark, not a Logic Pro track limit.
 
 ## Four-note piano at 48 kHz and 256 samples
 

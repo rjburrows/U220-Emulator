@@ -10,7 +10,13 @@ struct RestoreTestAccess {
     static void checkTransferTiming(Processor& processor) {
         check(Processor::serviceFrames(2, false) == 2 && Processor::serviceFrames(16, true) == 32,
               "long suspensions amortise firmware bookkeeping");
+        processor.requestAudition();
+        check(!processor.hasIdleWork(), "audition cannot keep an unbooted engine awake");
+        processor.audition.store(false);
         processor.session.fault.store(true);
+        processor.session.setPanelButtons(1, false, 0, 1);
+        check(!processor.hasIdleWork(), "unserviceable panel input does not start an idle loop");
+        processor.session.clearPanelButtons();
         processor.pendingFirmwareTail.store(true);
         check(!processor.hasIdleWork(), "faulted firmware ignores undrainable work");
         processor.pendingFirmwareTail.store(false);

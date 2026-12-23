@@ -1,12 +1,18 @@
-# U-220 Emulator 0.0.44
+# U-220 Emulator 0.0.45
 
 **Experimental test build** for personal exploration and demonstration. Back up important banks and test existing projects on copies.
 
-## Local changes awaiting release
+## Changes since 0.0.44 Revision 2
 
-The next build protects unresolved sessions, pauses Standalone automatic saving after detected SysEx interruptions and supports locating missing cards on another computer. **Tools → Copy diagnostics** excludes local paths. See [upgrade and recovery instructions](state-compatibility.md). These changes are not in the published 0.0.44 downloads.
+- The idle worker sleeps when queued input cannot run because firmware is unavailable.
+- Standalone checks again before replacing a resume state. If a transfer starts or a fault appears during encoding, the previous save is retained.
+- **Tools → Copy diagnostics** suggests recovery steps for missing ROMs, unresolved state and interrupted SysEx. It marks unavailable cards without including paths.
 
-## What changed in the published build
+## Upgrading from the original 0.0.44
+
+Revision 2 introduced these safeguards. The emulator protects unresolved sessions, pauses Standalone automatic saving after detected SysEx interruptions and supports locating missing cards on another computer. **Tools → Copy diagnostics** excludes local paths. See [upgrade and recovery instructions](state-compatibility.md).
+
+## Earlier changes in 0.0.44
 
 - Empty sound names and the editing cursor render more clearly. Patch and timbre Write and Exchange confirmations identify the outgoing sound.
 - The macOS standalone uses native window controls. Find **Options** in the macOS menu bar.

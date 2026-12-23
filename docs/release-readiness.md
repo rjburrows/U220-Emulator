@@ -1,10 +1,10 @@
 # U-220 experimental preview checklist
 
-## Unreleased changes based on 0.0.44
+## 0.0.45 release checks
 
-The public download remains 0.0.44. Local tests of the working tree do not certify a packaged release. See [recovery](state-compatibility.md) and [test procedures](testing.md).
+Local tests of the working tree do not certify a packaged release. See [recovery](state-compatibility.md) and [test procedures](testing.md).
 
-### Local validation of the working tree
+### Historical local validation for 0.0.44 Revision 2
 
 - All 21 CTest cases passed on Apple silicon with firmware 1.02 and private test media. All 17 Python checks passed for source review, benchmark controls, macOS preflight and packaging. The installer workflow was parsed locally. Neither hosted job ran.
 - Ten further consecutive soak runs passed. Together they covered 320 reloads, 320 SysEx requests, 640 card changes, 640 editor lifetimes and 80 additional instances.
@@ -74,7 +74,7 @@ The following checks began on 15 December at `d802edb`. Later builds include exe
 
 - Before changing visibility, review the exact release commit, author metadata, tracked media, Git history and Actions logs and artifacts. Confirm the two issue templates are on the default branch.
 - Once public, enable [private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository). Confirm the reporting option is available to a non-maintainer before announcing the release.
-- Verify the issue chooser, release links, installer filenames, source commit and checksums from a signed-out browser. Keep the experimental build marked as a pre-release.
+- Verify the issue chooser, release links, installer filenames, source commit and checksums from a signed-out browser. Describe the experimental status and any untested platforms in the release notes.
 
 ## Universal macOS follow-up
 

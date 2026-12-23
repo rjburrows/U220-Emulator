@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RolandU220 VERSION 0.0.44 LANGUAGES C CXX)
+project(RolandU220 VERSION 0.0.45 LANGUAGES C CXX)
 option(U220_STATIC_MSVC_RUNTIME "Link the Windows runtime into preview binaries" OFF)
 if(MSVC AND U220_STATIC_MSVC_RUNTIME)
  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

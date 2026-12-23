@@ -1,7 +1,15 @@
 # Release history
 
-## Unreleased
+## 0.0.45
 
+- Stops queued panel presses or audition requests from keeping the idle worker busy without usable firmware.
+- Rechecks automatic save eligibility after encoding a standalone session.
+- Adds recovery guidance to copied diagnostics and distinguishes unavailable PCM cards from mounted cards.
+- Tests repeated Config openings and installer upgrade identities. Installer packaging rejects previously tagged versions.
+
+## 0.0.44 Revision 2
+
+- Keeps both PCM slots accessible during startup.
 - Preserves recoverable state through failed loads and detected transfer interruptions.
 - Adds checksum-verified card location across computers and a privacy-filtered diagnostic report.
 - Tests historical states and plug-in identities before packaging.

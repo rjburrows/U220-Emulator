@@ -103,6 +103,12 @@ class Packaging(unittest.TestCase):
                                for h in headings}
                     self.assertIn(fragment, anchors, (page, url))
 
+    def test_release_version(self):
+        pkg.check_release_version("0.0.45", ["v0.0.44", "v0.0.44-r2", "v0.0.450"])
+        for tag in ("v0.0.45", "0.0.45", "v0.0.45-r2"):
+            with self.assertRaisesRegex(ValueError, "already uses"):
+                pkg.check_release_version("0.0.45", [tag])
+
     def test_installer_identity(self):
         recipe = (pkg.REPO / "packaging/windows/U220Emulator.iss").read_text()
         self.assertIn("AppId={{B95D1747-9FF2-46ED-AFC8-728B648B89A2}", recipe)
@@ -110,6 +116,8 @@ class Packaging(unittest.TestCase):
         setup = recipe.split("[Setup]", 1)[1].split("[Types]", 1)[0].splitlines()
         self.assertIn("AppPublisher=MIDI Vintage", setup)
         self.assertIn("AppVersion={#ReleaseVersion}", setup)
+        self.assertIn(r"DefaultDirName={autopf}\U-220 Emulator", setup)
+        self.assertIn(r'DestDir: "{code:Vst3Path}\U-220 Emulator.vst3"', recipe)
         self.assertNotIn("D-20", recipe)
 
     def test_mac_destinations(self):
@@ -117,12 +125,18 @@ class Packaging(unittest.TestCase):
             (self.stage / part).mkdir(parents=True)
         def mock_run(*args):
             if "--analyze" in args:
-                args[-1].write_bytes(pkg.plistlib.dumps([]))
+                args[-1].write_bytes(pkg.plistlib.dumps([{"BundleIsRelocatable": True}]))
         with patch.object(pkg, "run", side_effect=mock_run):
             pkg.mac_installer(self.stage, self.root / "unused", "1.2.3", "universal", "11.0", self.root, None)
         tree = pkg.ET.parse(self.root / "Distribution.xml")
         self.assertEqual(tree.find("options").get("hostArchitectures"), "arm64,x86_64")
         self.assertEqual(len(tree.findall("choice")), 4)
+        receipts = {ref.get("id"): ref.get("version") for ref in tree.findall("pkg-ref")}
+        for part in ("Standalone", "AU", "VST3", "Documentation"):
+            self.assertEqual(receipts["org.rolandmidi.u220emulator." + part.lower()], "1.2.3")
+            entry, = pkg.plistlib.loads((self.root / (part + ".plist")).read_bytes())
+            self.assertFalse(entry["BundleIsRelocatable"])
+            self.assertEqual(entry["BundleOverwriteAction"], "upgrade")
         self.assertEqual(tree.find("choice[@id='Documentation']").get("enabled"), "false")
         self.assertTrue((self.root / "AU-root/Library/Audio/Plug-Ins/Components").is_dir())
 

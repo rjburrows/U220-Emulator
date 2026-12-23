@@ -4,6 +4,10 @@ The public repository name is `U220-Emulator`. Preserve that capitalization in r
 
 A local preview PKG and manual ZIP were validated. The [GitHub workflow](https://github.com/rjburrows/U220-Emulator/actions/runs/50096081195) packaged both platforms at `a5e6fc7`. For internal testing, sign in and download **U220Emulator-installers** from a [successful workflow run](https://github.com/rjburrows/U220-Emulator/actions/workflows/package.yml). For public distribution, attach the verified files to the matching [release](https://github.com/rjburrows/U220-Emulator/releases). [Local build](testing.md) and [manual installation](installation.md) are available.
 
+### Version policy
+
+Development builds use the Git revision in Tools. Increment the CMake version for each public binary update. Reserve revision suffixes for repackaging unchanged binaries. Fetch all tags with `git fetch --tags` before local distribution builds. The installer command checks the checkout’s tags, including revision tags, and rejects a reused version. GitHub Actions checks out full history. Dry runs remain available for historical builds.
+
 Before packaging, select a reviewed commit, verify a fresh complete clone, run the source audit and repeat public tests without private media. Record the commit, platform, architectures, deployment target, compiler, JUCE revision, CMake options and file checksums. Verify output independently of installed copies. A successful rebuild establishes a working recipe. Binary identity requires a separate comparison.
 
 For each platform, allow only intended executables and resources, instructions, build metadata, license notices and matching source. Include the [license register](licensing.md), applicable original license texts and local build transformations. Confirm corresponding source availability for the actual dependencies. Exclude test media, user settings, captures, private logs, DAW data and personal paths. Review the final extracted contents, verify signatures and test install, update and removal on clean machines.

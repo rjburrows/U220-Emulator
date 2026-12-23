@@ -90,6 +90,19 @@ void checkSettings(juce::AudioProcessor& processor) {
   check(button(*config, id.toRawUTF8())->getButtonText().contains("Empty"),
         "loading clears without a card revision change");
  }
+ for (int attempt = 0; attempt < 16; ++attempt) {
+  button(*overlay, "settings.close")->onClick();
+  button(*editor, "menu.config")->onClick();
+  for (bool busy : {true, false}) {
+   firstOpen->updateSettings(false, busy, false, busy ? "Loading" : "Choose ROMs");
+   for (const char* id : {"config.card.1", "config.card.2"}) {
+    auto* row = button(*config, id);
+    check(row->isVisible() && row->isEnabled() && !row->getBounds().isEmpty() &&
+          row->getButtonText().contains(busy ? "Loading" : "Empty"),
+          "both card rows survive repeated opening and boot transitions");
+   }
+  }
+ }
  check(!editor->findChildWithID("panel.card.3") && !config->findChildWithID("config.card.3"),
        "U-220 exposes exactly two slots");
  auto* firmware = dynamic_cast<juce::ComboBox*>(config->findChildWithID("rom.firmware"));
@@ -132,7 +145,7 @@ void checkSettings(juce::AudioProcessor& processor) {
  auto* settings = dynamic_cast<EditorSettings*>(overlay);
  check(settings != nullptr, "settings overlay type");
  const auto report = settings->supportReport();
- check(report.contains("Safe pacing:") && report.contains("State recovery:") &&
+ check(report.contains("six internal wave images") && report.contains("Safe pacing:") && report.contains("State recovery:") &&
        report.contains("Host buses:") && !report.contains("Private Session") &&
        !report.contains("private-folder") && !report.contains("secret.rom"),
        "support report excludes session and file details");

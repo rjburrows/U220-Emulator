@@ -1,4 +1,4 @@
-# Building and testing 0.0.44
+# Building and testing 0.0.45
 
 Start with a complete local clone of the commit under review and an empty build directory. Keep test media outside the checkout. These commands assume the repository root. Use CMake 3.22 or later, a C++17 compiler for the core, C++20 for the JUCE integration and Python 3.9 or later for the audit. The macOS build also needs Xcode command line tools. The macOS release target is universal (arm64 and x86_64). Run tests natively on each available Mac.
 

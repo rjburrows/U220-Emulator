@@ -113,7 +113,7 @@ void NativeSession::setPanelButtons(std::uint16_t buttons, bool chord, std::uint
 
 bool NativeSession::needsFirmwareService() const noexcept {
     return pending.load(std::memory_order_acquire) || nextCards.load(std::memory_order_acquire) ||
-           panelButtons.pending();
+           (panelButtons.pending() && loaded.load() && !fault.load());
 }
 void NativeSession::clearPanelButtons() noexcept {
     panelButtons.clear();

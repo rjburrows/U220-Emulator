@@ -56,12 +56,16 @@ void Processor::saveStateLocked(juce::MemoryBlock& buffer) {
 
 bool Processor::saveResume(juce::PropertySet& settings) {
     const std::lock_guard lock(mutex);
-    if (!resumeOnLaunch() || recoveryLocked() || session.busy || session.fault || transferBusy() ||
-        !session.loaded || sysexPorts.interruption()) return false;
+    // The firmware worker can change status while the snapshot is encoded.
+    const auto safeToSave = [this] {
+        return resumeOnLaunch() && !recoveryLocked() && !session.busy && !session.fault &&
+               !transferBusy() && session.loaded && !sysexPorts.interruption();
+    };
+    if (!safeToSave()) return false;
     juce::MemoryBlock data;
     saveStateLocked(data);
     const auto encoded = data.toBase64Encoding();
-    if (transferBusy() || sysexPorts.interruption() || session.fault) return false;
+    if (!safeToSave() || encoded.isEmpty()) return false;
     settings.setValue("filterState", encoded);
     return true;
 }

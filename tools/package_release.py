@@ -34,6 +34,13 @@ def run(*args, **kwargs):
         raise
 
 
+def check_release_version(version, tags):
+    """Reject a published version even if only its revision tag remains."""
+    for tag in tags:
+        if re.fullmatch(r"v?" + re.escape(version) + r"(?:-r[0-9]+)?", tag):
+            raise ValueError(f"{tag} already uses {version}. Increment the CMake project version.")
+
+
 def digest(path):
     h = hashlib.sha256()
     with path.open("rb") as stream:
@@ -270,6 +277,7 @@ def main():
                   juce_baseline=baseline["commit"], rom_images_included=False,
                   signing="ad hoc bundles, unsigned installer" if apple else "unsigned")
     if args.installers:
+        check_release_version(version, run("git", "tag", "--list", cwd=REPO).splitlines())
         if "U220_ENABLE_SANITIZERS:BOOL=OFF" not in cache or "U220_TEST_ROM_DIR:PATH=\n" not in cache:
             raise ValueError("Use a clean release build without private fixtures or sanitizers")
         home = Path(re.search(r"^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$", cache, re.M)[1])

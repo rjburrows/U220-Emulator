@@ -339,11 +339,18 @@ juce::String EditorSettings::supportReport() {
     updateCards();
     updateDiagnostics(processor.session.loaded, processor.session.fault);
     const auto ports = processor.sysexPorts.view();
+    juce::String guidance;
+    if (!processor.session.loaded && !processor.session.busy)
+        guidance += "\nCheck Config > ROM folder for firmware and six internal wave images.";
+    if (processor.sysexPorts.interruption())
+        guidance += "\nCheck the sender and input, then resend the complete SysEx transfer.";
+    if (processor.recoveryTicket())
+        guidance += "\nKeep the original state until recovery is complete. Check Config before saving.";
     return safeDiagnostics + "\nState recovery: " + (processor.recoveryTicket() ? "pending" : "clear") +
            " | SysEx interruption: " + (processor.sysexPorts.interruption() ? "detected" : "none") +
            "\nDirect input: " + (ports.inputOpen ? "open" : ports.inputError ? "error" : "closed") +
            " | Safe pacing: " + (processor.sysexPorts.safePacing() ? "on" : "off") +
-           " | Capture incomplete: " + (ports.captureIncomplete ? "yes" : "no");
+           " | Capture incomplete: " + (ports.captureIncomplete ? "yes" : "no") + guidance;
 }
 
 void EditorSettings::updateSettings(bool loaded, bool busy, bool fault, const juce::String& status) {
@@ -503,7 +510,8 @@ void EditorSettings::updateDiagnostics(bool loaded, bool fault) {
     for (unsigned i = 0; i < displayedCards.size(); ++i) {
         const auto& card = displayedCards[i];
         if (!card.path.empty())
-            cardInfo += "\nSlot " + juce::String(i + 1) + ": " + cardNumber(card.number) + " | " + card.layout();
+            cardInfo += "\nSlot " + juce::String(i + 1) + ": " + cardNumber(card.number) + " | " +
+                        (card.mounted ? juce::String(card.layout()) : juce::String("Unavailable - check Config > PCM cards"));
     }
     safeDiagnostics =
         "U-220 Emulator " JucePlugin_VersionString " | Build " U220_BUILD_REVISION "\nHost: " +

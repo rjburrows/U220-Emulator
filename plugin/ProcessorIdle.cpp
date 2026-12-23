@@ -12,7 +12,7 @@ bool Processor::hasIdleWork() const noexcept {
     // A replacement engine must still be adopted after a fault. Pending
     // packets alone must not keep waking an engine that cannot receive them.
     if (session.needsFirmwareService()) return true;
-    if (session.fault.load()) return false;
+    if (!session.loaded.load() || session.fault.load()) return false;
     return sysexPorts.hasPendingInput() || audition.load() ||
            pendingFirmwareTail.load(std::memory_order_relaxed);
 }
@@ -34,7 +34,8 @@ void Processor::idleLoop() {
     while (!stopIdle.load(std::memory_order_relaxed)) {
         releaseCompletedRestore();
         const auto now = Clock::now();
-        if (!hasIdleWork() && (session.fault.load() || now >= serviceUntil)) {
+        const bool work = hasIdleWork();
+        if (!work && (!session.loaded.load() || session.fault.load() || now >= serviceUntil)) {
             idleWake.wait();
             continue;
         }
@@ -45,7 +46,7 @@ void Processor::idleLoop() {
             idleWake.waitUntil(std::max(idleAt, nextSlice));
             continue;
         }
-        if (hasIdleWork())
+        if (work)
             serviceUntil = std::max(serviceUntil, now + midiTail);
         nextSlice = now + idleQuantum;
         int remaining = 0;
